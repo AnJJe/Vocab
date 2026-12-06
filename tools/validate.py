@@ -84,6 +84,8 @@ def main():
         ver_js = re.search(r"APP_VERSION = '([^']+)'", read('js/version.js'))
         if not ver_sw or not ver_js:
             errors.append('не найдена версия в sw.js или js/version.js')
+        elif not C.VERSION_RE.match(ver_js.group(1)):
+            errors.append('версия %r должна быть в формате MAJOR.DICT.PATCH (три числа через точку)' % ver_js.group(1))
         elif ver_sw.group(1) != ver_js.group(1):
             errors.append('версии не совпадают: sw.js=%s, js/version.js=%s' % (ver_sw.group(1), ver_js.group(1)))
         shell = re.search(r'const SHELL = \[(.*?)\];', sw, re.S)

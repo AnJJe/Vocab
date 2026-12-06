@@ -4,10 +4,10 @@
  * новые файлы и новые карточки (data/deck.json) подхватываются при первом открытии с интернетом,
  * а без интернета приложение открывается из кэша.
  *
- * ВЕРСИЯ: меняйте VERSION (и js/version.js) только когда меняется КОД приложения
- * (js/, css/, index.html). Для добавления слов в data/deck.json менять версию НЕ нужно.
+ * ВЕРСИЯ вида MAJOR.DICT.PATCH: первая цифра — крупное обновление функционала, вторая — обновление словаря
+ * (поднимает tools/add_cards.py), третья — мелкие правки кода. Менять VERSION и js/version.js всегда вместе.
  */
-const VERSION = '1.1.1';
+const VERSION = '1.0.2';
 const CACHE = 'vocab-' + VERSION;
 const SHELL = [
   './', 'index.html', 'manifest.webmanifest',

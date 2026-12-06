@@ -37,6 +37,7 @@ def main():
     ap.add_argument('--alias', action='append', default=[], help='"новый_k=>существующий_k"')
     ap.add_argument('--ignore', action='append', default=[], help='k, который нужно пропускать')
     ap.add_argument('--no-defs', action='store_true', help='не добавлять определения из WordNet автоматически')
+    ap.add_argument('--no-version-bump', action='store_true', help='не поднимать вторую цифру версии приложения (по умолчанию после добавления карточек она растёт)')
     ap.add_argument('--dry-run', action='store_true', help='только проверить, ничего не писать')
     args = ap.parse_args()
     if not args.cards and not args.alias and not args.ignore:
@@ -148,6 +149,8 @@ def main():
     if new_cards:
         C.write_text(C.DECK, C.dump_deck(deck))
         C.write_text(C.META, C.dump_meta(meta))
+        if not args.no_version_bump:
+            print('Версия приложения: %s -> %s' % (C.read_version(), C.bump_version('dict')))
     if args.alias or args.ignore:
         C.write_text(C.ALIASES, C.dump_aliases(aliases))
     print('Готово. Добавлено карточек: %d%s. Всего в колоде: %d.' % (len(new_cards), ' (партия %d)' % batch if new_cards else '', len(deck)))

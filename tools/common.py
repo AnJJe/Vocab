@@ -320,3 +320,44 @@ def check_card(c, batch_numbers=None):
     elif batch_numbers is not None and b not in batch_numbers:
         err.append('%s: партии %s нет в data/meta.json' % (tag, b))
     return err, warn
+
+
+# ---- версия приложения: MAJOR.DICT.PATCH ----
+# MAJOR — крупное обновление функционала (DICT и PATCH обнуляются);
+# DICT  — обновление словаря в рамках этой большой версии (новые слова; PATCH обнуляется);
+# PATCH — мелкие правки кода и исправления.
+VERSION_RE = re.compile(r'^(\d+)\.(\d+)\.(\d+)$')
+VERSION_FILES = (('sw.js', r"(const VERSION = ')([^']+)(')"), ('js/version.js', r"(APP_VERSION = ')([^']+)(')"))
+
+
+def read_version():
+    with open(os.path.join(ROOT, 'js', 'version.js'), encoding='utf-8') as f:
+        m = re.search(VERSION_FILES[1][1], f.read())
+    return m.group(2) if m else None
+
+
+def bump_version(part):
+    """part: 'major' | 'dict' | 'patch'. Меняет версию в sw.js и js/version.js одновременно, возвращает новую."""
+    cur = read_version()
+    m = VERSION_RE.match(cur or '')
+    if not m:
+        raise ValueError('версия %r не в формате MAJOR.DICT.PATCH' % cur)
+    major, dic, patch = (int(x) for x in m.groups())
+    if part == 'major':
+        major, dic, patch = major + 1, 0, 0
+    elif part == 'dict':
+        dic, patch = dic + 1, 0
+    elif part == 'patch':
+        patch += 1
+    else:
+        raise ValueError(part)
+    new = '%d.%d.%d' % (major, dic, patch)
+    for rel, rx in VERSION_FILES:
+        path = os.path.join(ROOT, rel)
+        with open(path, encoding='utf-8') as f:
+            text = f.read()
+        text2, n = re.subn(rx, lambda mm: mm.group(1) + new + mm.group(3), text, count=1)
+        if n != 1:
+            raise ValueError('не нашёл версию в %s' % rel)
+        write_text(path, text2)
+    return new
