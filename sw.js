@@ -7,7 +7,7 @@
  * ВЕРСИЯ: меняйте VERSION (и js/version.js) только когда меняется КОД приложения
  * (js/, css/, index.html). Для добавления слов в data/deck.json менять версию НЕ нужно.
  */
-const VERSION = '1.1.0';
+const VERSION = '1.1.1';
 const CACHE = 'vocab-' + VERSION;
 const SHELL = [
   './', 'index.html', 'manifest.webmanifest',

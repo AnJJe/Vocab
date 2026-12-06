@@ -87,8 +87,6 @@ textarea{width:100%;min-height:7rem;font-family:ui-monospace,Menlo,monospace;fon
 .ans-w{display:flex;align-items:center;gap:.5rem;flex-wrap:wrap;color:var(--muted);font-size:.9rem}
 .tr-main{font:600 clamp(1.5rem,5.5vw,2rem)/1.2 var(--font-display);color:var(--accent);text-wrap:balance}
 .typed{font-size:.9rem;color:var(--muted)}
-.fixline{margin:.25rem 0 0;font-size:.8rem;color:var(--muted)}
-.fixline s{color:var(--bad)}
 .sec h3{margin:0 0 .4rem;font-size:.72rem;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);font-weight:600}
 .ex{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:.65rem}
 .ex li{padding-left:.75rem;border-left:3px solid var(--line)}
@@ -176,6 +174,7 @@ details.more>div{display:flex;flex-direction:column;gap:1rem}
 
 /* настройки */
 details.grp{background:var(--surface);border:1px solid var(--line);border-radius:.9rem;overflow:hidden}
+details.grp+details.grp{margin-top:.55rem}
 details.grp>summary{list-style:none;cursor:pointer;padding:.9rem 1rem;display:flex;flex-direction:column;gap:.15rem;position:relative}
 details.grp>summary::-webkit-details-marker{display:none}
 details.grp>summary::after{content:"";position:absolute;right:1rem;top:1.25rem;width:.55rem;height:.55rem;border-right:2px solid var(--muted);border-bottom:2px solid var(--muted);transform:rotate(45deg);transition:transform .15s}

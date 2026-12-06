@@ -246,8 +246,6 @@ function detail(c, dir, o = {}) {
     h += '<div class="ans-head"><div class="tr-main">' + esc(dir === 'ru' ? c.w : c.t) + '</div>';
     if (dir === 'ru') h += '<div class="ans-w">' + (c.p ? '<span class="chip">' + esc(posRu(c.p)) + '</span>' : '') + speakBtn(c.w) + '</div>';
     if (o.typed) h += '<div class="typed"><span class="chip ' + o.typed.res + '">' + ({ ok: 'Верно', close: 'Почти верно', bad: 'Неверно' }[o.typed.res]) + '</span> Вы ввели: ' + esc(o.typed.val || '—') + '</div>';
-    if (c.o) h += '<p class="fixline">В файле: <s>' + esc(c.o) + '</s>. Исправлено на <b>' + esc(c.w) + '</b>.</p>';
-    if (c.ot) h += '<p class="fixline">Перевод в файле: <s>' + esc(c.ot) + '</s>.</p>';
     h += '</div>';
   }
   h += sensesHTML(c, o);
@@ -464,8 +462,6 @@ function listRows() {
     let h = '<div class="lrow"><button class="lhead" data-act="row" data-arg="' + c.id + '" aria-expanded="' + open + '"><span class="dot ' + st + '" title="' + STATUS_RU[st] + '"></span><span class="w">' + esc(c.w) + '</span><span class="t">' + esc(c.t) + '</span></button>';
     if (open) {
       h += '<div class="ldetail"><div class="ans-w"><span class="chip">' + esc(posRu(c.p) || '—') + '</span><span class="chip">' + STATUS_RU[st] + '</span><span class="chip">партия ' + c.b + '</span>' + speakBtn(c.w) + '</div>';
-      if (c.o) h += '<p class="fixline">В файле: <s>' + esc(c.o) + '</s>.</p>';
-      if (c.ot) h += '<p class="fixline">Перевод в файле: <s>' + esc(c.ot) + '</s>.</p>';
       h += detail(c, 'en', { full: true }) + '<p class="meta">' + esc(cardMeta(c)) + '</p><div class="miniacts">' +
         (st === 'suspended' ? '<button class="ghost" data-act="ca" data-arg="unsuspend:' + c.id + '">Вернуть в обучение</button>' : '<button class="ghost" data-act="ca" data-arg="suspend:' + c.id + '">Отложить</button>') +
         '<button class="ghost" data-act="ca" data-arg="known:' + c.id + '">Считать выученной</button>' +
