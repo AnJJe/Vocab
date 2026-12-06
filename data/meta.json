@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "batches": [
+    {
+      "n": 1,
+      "date": "2026-11-16",
+      "count": 530,
+      "note": "Первый импорт из Google Translate"
+    }
+  ]
+}
