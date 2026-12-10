@@ -14,6 +14,9 @@ META = os.path.join(ROOT, 'data', 'meta.json')
 ALIASES = os.path.join(ROOT, 'data', 'aliases.json')
 
 LATIN = re.compile(r'[A-Za-z]')
+IPA_RE = re.compile(r'^[a-zɑæɛɪɔʊʌəɝɚðθŋʃʒɡˈˌː ]+$')  # допустимые знаки транскрипции (без слэшей)
+# порядок полей карточки в data/deck.json
+CARD_ORDER = ['k', 'w', 't', 'p', 'ipa', 'e', 'm', 'f', 'df', 'b', 'o', 'ot', 'n']
 CYR = re.compile(r'[А-Яа-яЁё]')
 POS_TOKENS = {'n', 'v', 'adj', 'adv', 'prep', 'conj', 'pron', 'phr', 'abbr', 'pl'}
 SENSE_POS = {'n', 'n pl', 'v', 'phr v', 'adj', 'adv', 'prep', 'conj', 'pron', 'phr', 'abbr'}  # часть речи ОДНОГО значения
@@ -168,7 +171,7 @@ def check_card(c, batch_numbers=None):
     tag = repr(k) if k else '<без k>'
     if not isinstance(c, dict):
         return ['карточка не объект'], []
-    allowed = {'k', 'w', 't', 'p', 'e', 'm', 'f', 'df', 'b', 'o', 'ot', 'n'}
+    allowed = set(CARD_ORDER)
     for extra in sorted(set(c) - allowed):
         err.append('%s: неизвестное поле %r' % (tag, extra))
     for req in ('k', 'w', 't', 'p', 'e', 'b'):
@@ -203,6 +206,9 @@ def check_card(c, batch_numbers=None):
         toks = [t for t in re.split(r'[\s/]+', p) if t]
         if p != 'phr v' and any(t not in POS_TOKENS for t in toks):
             err.append('%s: часть речи %r вне списка %s (составные: "n/v", "n pl", "phr v")' % (tag, p, sorted(POS_TOKENS)))
+
+    if 'ipa' in c and (not _is_str(c['ipa']) or not IPA_RE.match(c['ipa'])):
+        err.append('%s: ipa — транскрипция IPA без слэшей, допустимые знаки: a-z ɑæɛɪɔʊʌəɝɚðθŋʃʒɡ ˈˌ ː (её ставит tools/fetch_ipa.py)' % tag)
 
     # o / ot: «как в файле», обязательны, если исправлено
     w_ok, t_ok = isinstance(c['w'], str), isinstance(c['t'], str)

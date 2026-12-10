@@ -18,7 +18,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import common as C  # noqa: E402
 import wn_defs as W  # noqa: E402
 
-ORDER = ['k', 'w', 't', 'p', 'e', 'm', 'f', 'df', 'b', 'o', 'ot', 'n']
+ORDER = C.CARD_ORDER
 
 
 def main():

@@ -95,6 +95,7 @@ def main():
     print('Частей речи на карточку: ' + ', '.join('%d: %d' % (k, v) for k, v in sorted(groups_hist.items())))
     print('Выражений всего: %d, из них с примером: %d' % (phr_total, phr_ex))
     print('С определениями: %d из %d' % (n - len(lists['nodefs']), n))
+    print('С транскрипцией: %d из %d' % (sum(1 for c in deck if c.get('ipa')), n))
     print()
     for key, title in (('single', 'только одно значение'), ('thin', 'многозначные, но значений мало'),
                        ('posgap', 'нет заметной части речи'), ('phrase-ex', 'выражения без примеров'),

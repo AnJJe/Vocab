@@ -14,12 +14,13 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import common as C  # noqa: E402
 import wn_defs as W  # noqa: E402
+import ipa as I  # noqa: E402
 
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('--warnings', action='store_true', help='печатать все предупреждения')
-    ap.add_argument('--no-wn', action='store_true', help='не сверять определения с WordNet (без интернета и nltk)')
+    ap.add_argument('--no-wn', action='store_true', help='не сверять определения с WordNet и транскрипцию с CMUdict (без интернета и nltk)')
     args = ap.parse_args()
     errors, warnings = [], []
 
@@ -66,6 +67,28 @@ def main():
                 for c, x in wn_items:
                     if W.verify_item(c, x) is False:
                         errors.append('%r: определение не совпадает со словарём WordNet: %r' % (c.get('k'), x.get('d')))
+
+    # транскрипция должна совпадать со словарём CMUdict
+    if not args.no_wn:
+        if I.load() is None:
+            warnings.append('CMUdict недоступен: транскрипция не сверена (установите доступ в интернет или запустите с --no-wn)')
+        else:
+            no_ipa = []
+            for c in deck:
+                if not isinstance(c, dict) or not isinstance(c.get('w'), str):
+                    continue
+                r = I.variants(c['w'])
+                if 'ipa' not in c:
+                    if r:
+                        errors.append('%r: нет транскрипции, а словарь её даёт: python3 tools/fetch_ipa.py' % c.get('k'))
+                    else:
+                        no_ipa.append(c['w'])
+                elif not r:
+                    warnings.append('%r: ipa задана, но слова нет ни в CMUdict, ни в tools/ipa_manual.json (добавьте в ipa_manual.json)' % c.get('k'))
+                elif c['ipa'] not in r[0]:
+                    errors.append('%r: ipa %r не совпадает со словарём (%s). Не правьте её вручную: python3 tools/fetch_ipa.py --key "%s" или tools/ipa_manual.json' % (c.get('k'), c['ipa'], ', '.join(r[0]), c.get('k')))
+            if no_ipa:
+                warnings.append('нет транскрипции (слов нет в CMUdict): ' + ', '.join(no_ipa[:20]))
 
     # алиасы
     for k, v in C.load_aliases().items():

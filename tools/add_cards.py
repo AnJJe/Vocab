@@ -19,6 +19,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import common as C  # noqa: E402
 import wn_defs as W  # noqa: E402
+import ipa as I  # noqa: E402
 
 
 def fail(msgs):
@@ -37,6 +38,7 @@ def main():
     ap.add_argument('--alias', action='append', default=[], help='"новый_k=>существующий_k"')
     ap.add_argument('--ignore', action='append', default=[], help='k, который нужно пропускать')
     ap.add_argument('--no-defs', action='store_true', help='не добавлять определения из WordNet автоматически')
+    ap.add_argument('--no-ipa', action='store_true', help='не добавлять транскрипцию из CMUdict автоматически')
     ap.add_argument('--no-version-bump', action='store_true', help='не поднимать вторую цифру версии приложения (по умолчанию после добавления карточек она растёт)')
     ap.add_argument('--dry-run', action='store_true', help='только проверить, ничего не писать')
     args = ap.parse_args()
@@ -120,8 +122,13 @@ def main():
                     c['df'] = got
                 elif got is None:
                     print('предупреждение: WordNet недоступен, определения для %r не добавлены (python3 tools/fetch_defs.py)' % k)
-            order = ['k', 'w', 't', 'p', 'e', 'm', 'f', 'df', 'b', 'o', 'ot', 'n']
-            c = {key: c[key] for key in order if key in c}
+            if 'ipa' not in c and not args.no_ipa and isinstance(c.get('w'), str):
+                got_ipa = I.variants(c['w'])
+                if got_ipa:
+                    c['ipa'] = got_ipa[0][0]
+                else:
+                    print('предупреждение: для %r нет транскрипции в CMUdict; добавьте слово в tools/ipa_manual.json (если уверены в произношении)' % c['w'])
+            c = {key: c[key] for key in C.CARD_ORDER if key in c}
             err, warn = C.check_card(c, nums)
             errors.extend(err)
             for item in c.get('df', []) if isinstance(c.get('df'), list) else []:

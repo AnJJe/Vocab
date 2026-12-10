@@ -1,0 +1,15 @@
+{
+ "_comment": "Ручные транскрипции для слов, которых нет в CMUdict (американский вариант, IPA, без слэшей). Добавляйте сюда, не в карточку: fetch_ipa.py подхватит запись, validate.py сверит. Пишите только то, в чём уверены; ударение ˈ перед ударным слогом.",
+ "impudent": "ˈɪmpjədənt",
+ "mugshot": "ˈmʌɡʃɑt",
+ "stuntman": "ˈstʌntmæn",
+ "impertinence": "ɪmˈpɝtnəns",
+ "seemeth": "ˈsiməθ",
+ "didst": "dɪdst",
+ "brushstroke": "ˈbrʌʃstroʊk",
+ "sentience": "ˈsɛnʃəns",
+ "sentient": "ˈsɛnʃənt",
+ "pupate": "ˈpjupeɪt",
+ "verbose": "vɝˈboʊs",
+ "insufferably": "ɪnˈsʌfɚəbli"
+}

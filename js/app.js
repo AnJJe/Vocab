@@ -58,6 +58,12 @@ const speakBtn = (text, small) => '<button class="iconbtn' + (small ? ' sm' : ''
 
 /* ====================== вспомогательное ====================== */
 const POS = { n: 'сущ.', v: 'гл.', adj: 'прил.', adv: 'нареч.', prep: 'предл.', conj: 'союз', pron: 'мест.', phr: 'выражение', abbr: 'сокр.', pl: 'мн.ч.' };
+/** Транскрипция: mode 'front' — видна под словом сразу, 'answer' — только когда ответ открыт. */
+function ipaHTML(c, revealed) {
+  const m = get('showIpa');
+  if (!c.ipa || m === 'off' || (m === 'answer' && !revealed)) return '';
+  return '<p class="ipa" lang="en-fonipa">/' + esc(c.ipa) + '/</p>';
+}
 function posRu(p) {
   if (!p) return '';
   if (p === 'phr v') return 'фраз. гл.';
@@ -244,7 +250,8 @@ function detail(c, dir, o = {}) {
   let h = '';
   if (o.head) {
     h += '<div class="ans-head"><div class="tr-main">' + esc(dir === 'ru' ? c.w : c.t) + '</div>';
-    if (dir === 'ru') h += '<div class="ans-w">' + (c.p ? '<span class="chip">' + esc(posRu(c.p)) + '</span>' : '') + speakBtn(c.w) + '</div>';
+    if (dir === 'ru') h += '<div class="ans-w">' + (c.p ? '<span class="chip">' + esc(posRu(c.p)) + '</span>' : '') + speakBtn(c.w) + '</div>' + ipaHTML(c, true);
+    else if (get('showIpa') === 'answer') h += ipaHTML(c, true);
     if (o.typed) h += '<div class="typed"><span class="chip ' + o.typed.res + '">' + ({ ok: 'Верно', close: 'Почти верно', bad: 'Неверно' }[o.typed.res]) + '</span> Вы ввели: ' + esc(o.typed.val || '—') + '</div>';
     h += '</div>';
   }
@@ -300,6 +307,7 @@ function stageHTML() {
   if (U.cram) h += '<p class="hint" style="margin:0">Режим повторения: расписание сдвигается только у карточек, которым уже пора.</p>';
   h += '<article class="card"><div class="card-top">' + (isNew ? '<span class="chip new">новая партия</span>' : '') + (seen ? '' : '<span class="chip">не видели</span>') + '<span class="grow"></span>' + (dir === 'en' ? speakBtn(c.w) : '') + '</div><div class="rule"></div>';
   h += '<div class="prompt"><div class="word' + (dir === 'ru' ? ' tr' : '') + '">' + esc(dir === 'en' ? c.w : c.t) + '</div>';
+  if (dir === 'en') h += ipaHTML(c, false);
   if (get('showPos') && c.p) h += '<p class="hint">' + esc(posRu(c.p)) + '</p>';
   if (dir === 'en' && get('frontContext') === 'example' && c.e && c.e[0]) h += '<p class="ctxline">' + hl(c.e[0][0], c.w) + '</p>';
   h += '</div>';
@@ -403,7 +411,7 @@ function quizHTML() {
     return '<div class="empty"><h2>Результат: ' + q.score + ' из ' + q.items.length + '</h2>' + (q.wrong.length ? '<p>Над этими словами стоит поработать:</p><ul class="result-list">' + q.wrong.map((c) => '<li><b>' + esc(c.w) + '</b> — ' + esc(c.t) + '</li>').join('') + '</ul>' : '<p>Без ошибок.</p>') + '<div class="row-btns"><button class="primary" data-act="qstart">Ещё раунд</button><button class="ghost" data-act="tocards">К карточкам</button></div></div>';
   }
   const it = q.items[q.i], c = it.c, dir = it.dir, answered = q.picked !== null;
-  let h = '<div class="qline"><span>Вопрос ' + (q.i + 1) + ' из ' + q.items.length + '</span><span>Верно: ' + q.score + '</span></div><article class="card" style="margin-top:.5rem"><div class="card-top"><span class="grow"></span>' + (dir === 'en' ? speakBtn(c.w) : '') + '</div><div class="rule"></div><div class="prompt"><div class="word' + (dir === 'ru' ? ' tr' : '') + '">' + esc(dir === 'en' ? c.w : c.t) + '</div>' + (get('showPos') && c.p ? '<p class="hint">' + esc(posRu(c.p)) + '</p>' : '') + '</div><div class="opts">';
+  let h = '<div class="qline"><span>Вопрос ' + (q.i + 1) + ' из ' + q.items.length + '</span><span>Верно: ' + q.score + '</span></div><article class="card" style="margin-top:.5rem"><div class="card-top"><span class="grow"></span>' + (dir === 'en' ? speakBtn(c.w) : '') + '</div><div class="rule"></div><div class="prompt"><div class="word' + (dir === 'ru' ? ' tr' : '') + '">' + esc(dir === 'en' ? c.w : c.t) + '</div>' + (dir === 'en' ? ipaHTML(c, answered) : '') + (get('showPos') && c.p ? '<p class="hint">' + esc(posRu(c.p)) + '</p>' : '') + '</div><div class="opts">';
   q.opts.forEach((o, ix) => {
     let cls = 'opt';
     if (answered) { if (o.k === c.k) cls += ' ok'; else if (o.k === q.picked) cls += ' no'; }
@@ -461,7 +469,7 @@ function listRows() {
     const open = !!U.list.open[c.id], st = srs.statusOf(c);
     let h = '<div class="lrow"><button class="lhead" data-act="row" data-arg="' + c.id + '" aria-expanded="' + open + '"><span class="dot ' + st + '" title="' + STATUS_RU[st] + '"></span><span class="w">' + esc(c.w) + '</span><span class="t">' + esc(c.t) + '</span></button>';
     if (open) {
-      h += '<div class="ldetail"><div class="ans-w"><span class="chip">' + esc(posRu(c.p) || '—') + '</span><span class="chip">' + STATUS_RU[st] + '</span><span class="chip">партия ' + c.b + '</span>' + speakBtn(c.w) + '</div>';
+      h += '<div class="ldetail"><div class="ans-w"><span class="chip">' + esc(posRu(c.p) || '—') + '</span><span class="chip">' + STATUS_RU[st] + '</span><span class="chip">партия ' + c.b + '</span>' + speakBtn(c.w) + '</div>' + (c.ipa && get('showIpa') !== 'off' ? '<p class="ipa left">/' + esc(c.ipa) + '/</p>' : '');
       h += detail(c, 'en', { full: true }) + '<p class="meta">' + esc(cardMeta(c)) + '</p><div class="miniacts">' +
         (st === 'suspended' ? '<button class="ghost" data-act="ca" data-arg="unsuspend:' + c.id + '">Вернуть в обучение</button>' : '<button class="ghost" data-act="ca" data-arg="suspend:' + c.id + '">Отложить</button>') +
         '<button class="ghost" data-act="ca" data-arg="known:' + c.id + '">Считать выученной</button>' +
