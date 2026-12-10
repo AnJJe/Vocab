@@ -61,7 +61,7 @@ h2{font:600 1.35rem/1.2 var(--font-display);margin:0;text-wrap:balance}
 .seg{display:inline-flex;border:1px solid var(--line);border-radius:.5rem;overflow:hidden;background:var(--surface)}
 .seg button{background:none;border:0;padding:.45rem .75rem;color:var(--muted);font-weight:500;font-size:.85rem}
 .seg button[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink)}
-select,input[type=search],input[type=text],input[type=number],textarea{background:var(--surface);border:1px solid var(--line);border-radius:.5rem;padding:.45rem .65rem;font-size:max(16px,.9rem);min-height:2.4rem;max-width:100%}
+select,input[type=search],input[type=text],input[type=url],input[type=number],textarea{background:var(--surface);border:1px solid var(--line);border-radius:.5rem;padding:.45rem .65rem;font-size:max(16px,.9rem);min-height:2.4rem;max-width:100%}
 input[type=search]{flex:1;min-width:10rem}
 textarea{width:100%;min-height:7rem;font-family:ui-monospace,Menlo,monospace;font-size:max(16px,.8rem)}
 
@@ -204,6 +204,11 @@ details.grp>summary span{font-size:.8rem;color:var(--muted);padding-right:1.5rem
 .err{color:var(--bad);font-size:.8rem}
 .btnrow{display:flex;gap:.5rem;flex-wrap:wrap;padding:.85rem 1rem;border-top:1px solid var(--line)}
 .about{font-size:.85rem;color:var(--muted);display:flex;flex-direction:column;gap:.25rem}
+.dlg input[type=url],.dlg input[type=text]{width:100%;margin-top:.25rem}
+.updlog{margin-top:.6rem;font-size:.82rem;color:var(--muted)}
+.updlog summary{cursor:pointer}
+.updlog ul{list-style:none;margin:.4rem 0 0;padding:0}
+.updlog li{padding:.3rem 0;border-top:1px solid var(--line);line-height:1.35}
 
 .banner{background:var(--surface);border:1px solid var(--accent);border-radius:.75rem;padding:.65rem .85rem;display:flex;gap:.75rem;align-items:center;justify-content:space-between;font-size:.9rem;margin-bottom:.5rem}
 .banner .txt{flex:1}

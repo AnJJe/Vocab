@@ -1,5 +1,5 @@
 /* Планировщик интервальных повторений (ступени Лейтнера с настраиваемыми интервалами). */
-import { state, get, bumpLog, saveProgress } from './store.js';
+import { state, get, bumpLog, saveProgress, touch, forgetCard, logAt, logTotal } from './store.js';
 import { parseIntervals, DEFAULT_INTERVALS } from './schema.js';
 import { shuffle, lev } from './util.js';
 
@@ -24,7 +24,7 @@ export function dayKey(ts) {
   return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
 }
 export function todayCounts(now = Date.now()) {
-  const e = state.log[dayKey(now)] || [0, 0, 0];
+  const e = logAt(dayKey(now));
   return { n: e[0], r: e[1], c: e[2] };
 }
 
@@ -119,15 +119,16 @@ export function applyGrade(card, g, { cram = false } = {}) {
   }
   const { entry } = schedule(cur, g, now, true);
   if (cur && cur[4]) entry[4] = cur[4];
+  entry[7] = now;
   state.progress[card.id] = entry;
   saveProgress();
   bumpLog(key, isNew ? 1 : 0, isNew ? 0 : 1, g === 'again' ? 0 : 1);
   return undo;
 }
 export function revertGrade(undo) {
-  if (undo.prev) state.progress[undo.id] = undo.prev; else delete state.progress[undo.id];
   state.log[undo.key] = undo.prevLog;
-  saveProgress(); bumpLog(undo.key, 0, 0, 0);
+  if (undo.prev) { state.progress[undo.id] = touch(undo.prev); saveProgress(); } else forgetCard(undo.id);
+  bumpLog(undo.key, 0, 0, 0);
 }
 
 /* ---------- действия над карточкой ---------- */
@@ -135,12 +136,14 @@ export function suspend(card) {
   const p = state.progress[card.id];
   if (p) p[4] = 1; else state.progress[card.id] = [0, 0, 0, Date.now(), 1, 0, 0];
   state.progress[card.id][3] = Date.now();
+  touch(state.progress[card.id]);
   saveProgress();
 }
 export function unsuspend(card) {
   const p = state.progress[card.id];
   if (!p) return;
-  if (p[2] === 0) delete state.progress[card.id]; else { p[4] = 0; p[3] = Date.now(); }
+  if (p[2] === 0) { forgetCard(card.id); return; }
+  p[4] = 0; p[3] = Date.now(); touch(p);
   saveProgress();
 }
 export function markKnown(card) {
@@ -149,12 +152,11 @@ export function markKnown(card) {
   const days = Math.min(box <= iv.length ? iv[box - 1] : iv[iv.length - 1], get('maxInterval'));
   const now = Date.now();
   const p = state.progress[card.id];
-  state.progress[card.id] = [box, dueFor(now, days), p ? p[2] : 0, now, 0, p ? (p[5] || 0) : 0, days];
+  state.progress[card.id] = [box, dueFor(now, days), p ? p[2] : 0, now, 0, p ? (p[5] || 0) : 0, days, now];
   saveProgress();
 }
 export function resetCard(card) {
-  delete state.progress[card.id];
-  saveProgress();
+  forgetCard(card.id);
 }
 
 /* ---------- очередь ---------- */
@@ -252,7 +254,7 @@ export function checkTyped(input, answer, mode) {
 
 /* ---------- статистика ---------- */
 export function streak() {
-  const has = (ts) => { const e = state.log[dayKey(ts)]; return !!e && (e[0] + e[1]) > 0; };
+  const has = (ts) => { const e = logAt(dayKey(ts)); return (e[0] + e[1]) > 0; };
   let k = startOfDay(Date.now()), n = 0;
   if (!has(k)) k = addDays(k, -1);
   while (has(k) && n < 3650) { n++; k = addDays(k, -1); }
@@ -277,13 +279,11 @@ export function accuracy(daysBack = 30) {
   let total = 0, ok = 0;
   const sod = startOfDay(Date.now());
   for (let i = 0; i < daysBack; i++) {
-    const e = state.log[dayKey(addDays(sod, -i))];
-    if (e) { total += e[0] + e[1]; ok += e[2]; }
+    const e = logAt(dayKey(addDays(sod, -i)));
+    total += e[0] + e[1]; ok += e[2];
   }
   return { total, pct: total ? Math.round(ok / total * 100) : null };
 }
 export function totalReviews() {
-  let n = 0;
-  for (const e of Object.values(state.log)) n += e[0] + e[1];
-  return n;
+  return logTotal();
 }

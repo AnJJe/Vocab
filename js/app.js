@@ -1,10 +1,12 @@
 /* Интерфейс приложения. Данные карточек: data/deck.json, партии: data/meta.json. */
 import { APP_VERSION } from './version.js';
-import { $, $$, esc, escRe, hash, shuffle, plural } from './util.js';
+import { $, $$, esc, escRe, hash, shuffle, plural, cmpVer } from './util.js';
 import { GROUPS, SCHEMA, sanitize, parseIntervals } from './schema.js';
 import * as store from './store.js';
 import { state, get, setSetting } from './store.js';
 import * as srs from './srs.js';
+import * as sync from './sync.js';
+import * as ui2 from './ui2.js';
 
 const DAY = 86400000;
 let DECK = [], META = { batches: [] }, BY = {}, LATEST = 1;
@@ -12,7 +14,7 @@ let DECK = [], META = { batches: [] }, BY = {}, LATEST = 1;
 const U = {
   tab: 'learn', batch: 'all', mode: 'smart', extraNew: 0,
   queue: [], cur: null, curDir: 'en', revealed: false, done: 0, typed: null, undo: null, cram: false,
-  quiz: null, dirtyQueue: false, updateReady: false, deckNew: 0, snoozeBackup: 0,
+  quiz: null, dirtyQueue: false, updateReady: false, updateInfo: null, deckNew: 0, snoozeBackup: 0,
   list: { q: '', status: 'all', sort: 'file', open: {} },
   openGroups: new Set(['sched'])
 };
@@ -28,6 +30,8 @@ const ICON = {
   speak: svg('<path d="M11 5 6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18.5 5.5a9 9 0 0 1 0 13"/>'),
   undo: svg('<polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/>')
 };
+// В новом виде первая вкладка называется «Карточки»; классический вид остаётся с «Учить».
+const tabLabel = (id) => id === 'learn' && ui2.isOn() ? 'Карточки' : TABS.find((t) => t[0] === id)[1];
 const TABS = [['learn', 'Учить'], ['quiz', 'Тест'], ['list', 'Список'], ['stats', 'Итоги'], ['settings', 'Настройки']];
 
 /* ====================== озвучка ====================== */
@@ -120,6 +124,7 @@ function applyLook() {
   root.setAttribute('data-accent', get('accentColor'));
   root.setAttribute('data-motion', get('reduceMotion') ? 'off' : 'on');
   root.style.setProperty('--fs', String(get('fontScale') / 100));
+  ui2.apply(get('newLook'));
 }
 
 /* ====================== данные ====================== */
@@ -158,7 +163,7 @@ function isIOS() { return /iphone|ipad|ipod/i.test(navigator.userAgent) || (navi
 function isStandalone() { return !!navigator.standalone || window.matchMedia('(display-mode: standalone)').matches; }
 function renderBanners() {
   let h = '';
-  if (U.updateReady) h += '<div class="banner"><span class="txt">Вышла новая версия приложения.</span><button class="primary" data-act="reload">Обновить</button></div>';
+  if (U.updateReady) h += '<div class="banner"><span class="txt">' + updateText() + '</span><button class="primary" data-act="reload">Обновить</button></div>';
   if (U.deckNew > 0) h += '<div class="banner"><span class="txt">Добавлено новых слов: <b>' + U.deckNew + '</b>.</span><button class="ghost" data-act="dismissnew">Ок</button></div>';
   const days = get('backupReminderDays');
   const started = Object.keys(state.progress).length > 0;
@@ -173,8 +178,26 @@ function renderBanners() {
 }
 function renderTabbar() {
   const due = srs.summary(DECK, 'all').due;
+  const bar = $('#tabbar');
+  const btns = $$('.tab', bar);
+  if (btns.length === TABS.length) {
+    // панель уже построена: обновляем на месте, чтобы работали плавные переходы (выделение «скользит» между разделами)
+    btns.forEach((b) => {
+      const id = b.dataset.arg;
+      b.setAttribute('aria-selected', String(U.tab === id));
+      const lb = b.querySelector('span:not(.badge)'), want = tabLabel(id);
+      if (lb && lb.textContent !== want) lb.textContent = want;
+      const txt = id === 'learn' && due > 0 ? (due > 99 ? '99+' : String(due)) : '';
+      let bd = b.querySelector('.badge');
+      if (txt) {
+        if (!bd) { bd = document.createElement('span'); bd.className = 'badge'; b.appendChild(bd); }
+        if (bd.textContent !== txt) bd.textContent = txt;
+      } else if (bd) bd.remove();
+    });
+    return;
+  }
   $('#tabbar').innerHTML = '<div class="in" role="tablist">' + TABS.map(([id, label]) =>
-    '<button class="tab" role="tab" data-act="tab" data-arg="' + id + '" aria-selected="' + (U.tab === id) + '">' + ICON[id === 'learn' ? 'learn' : id] + '<span>' + label + '</span>' + (id === 'learn' && due > 0 ? '<span class="badge">' + (due > 99 ? '99+' : due) + '</span>' : '') + '</button>'
+    '<button class="tab" role="tab" data-act="tab" data-arg="' + id + '" aria-selected="' + (U.tab === id) + '">' + ICON[id === 'learn' ? 'learn' : id] + '<span>' + tabLabel(id) + '</span>' + (id === 'learn' && due > 0 ? '<span class="badge">' + (due > 99 ? '99+' : due) + '</span>' : '') + '</button>'
   ).join('') + '</div>';
 }
 function refreshChrome() { renderTop(); renderBanners(); renderTabbar(); }
@@ -322,7 +345,7 @@ function stageHTML() {
   } else {
     h += '<div class="answer">' + detail(c, dir, { head: true, typed: U.typed }) + '<div class="miniacts"><button class="linkbtn" data-act="suspendcur">Отложить карточку</button><button class="linkbtn" data-act="knowncur">Считать выученной</button></div></div>';
     const keys = get('easyButton') ? [['again', 'Не помню', '1'], ['hard', 'С трудом', '2'], ['good', 'Знаю', '3'], ['easy', 'Легко', '4']] : [['again', 'Не помню', '1'], ['hard', 'С трудом', '2'], ['good', 'Знаю', '3']];
-    h += '<div class="actions" style="--n:' + keys.length + '">' + keys.map(([g, l, k]) => '<button class="btn ' + g + '" data-act="grade" data-arg="' + g + '">' + l + '<small>' + srs.previewLabel(c, g) + ' · ' + k + '</small></button>').join('') + '</div></article>';
+    h += '<div class="actions" style="--n:' + keys.length + '">' + keys.map(([g, l, k]) => '<button class="btn ' + g + '" data-act="grade" data-arg="' + g + '">' + l + '<small>' + srs.previewLabel(c, g) + '<span class="k"> · ' + k + '</span></small></button>').join('') + '</div></article>';
   }
   return h;
 }
@@ -548,7 +571,7 @@ function settingsHTML() {
   let h = '';
   for (const g of GROUPS) {
     const items = SCHEMA.filter((s) => s.group === g.id);
-    h += '<details class="grp" data-grp="' + g.id + '"' + (U.openGroups.has(g.id) ? ' open' : '') + '><summary><b>' + esc(g.title) + '</b><span>' + esc(g.desc) + '</span></summary>' + items.map(settingHTML).join('');
+    h += '<details class="grp" data-grp="' + g.id + '"' + (U.openGroups.has(g.id) ? ' open' : '') + '><summary><b>' + esc(g.title) + '</b><span>' + esc(g.desc) + '</span></summary>' + (g.id === 'sync' ? syncBoxHTML() : '') + items.map(settingHTML).join('');
     if (g.id === 'backup') {
       h += '<div class="btnrow"><button class="primary" data-act="export">Сохранить прогресс</button><button class="ghost" data-act="import">Загрузить прогресс</button></div><div class="setting"><p class="help">Файл содержит прогресс всех карточек, журнал занятий и настройки. Перенос на другое устройство: сохраните здесь, загрузите там. Прогресс из первой версии (артефакт Claude) тоже можно загрузить сюда.</p></div>';
     }
@@ -556,7 +579,7 @@ function settingsHTML() {
   }
   const last = META.batches[META.batches.length - 1];
   const persisted = state.meta.persist === 'yes' ? 'включено' : state.meta.persist === 'no' ? 'не подтверждено системой' : 'недоступно';
-  h += '<details class="grp" data-grp="about"' + (U.openGroups.has('about') ? ' open' : '') + '><summary><b>О приложении и данные</b><span>Версия, обновления, сброс.</span></summary><div class="setting"><div class="about"><span>Версия приложения: ' + esc(APP_VERSION) + '</span><span>Карточек: ' + DECK.length + ' · партий: ' + META.batches.length + (last ? ' · последняя: ' + esc(last.date) : '') + '</span><span>Постоянное хранилище: ' + persisted + '</span></div><p class="help">Новые слова и новые версии приложения подтягиваются сами при открытии с интернетом. Кнопка ниже делает это сразу.</p><p class="help">Английские определения слов — из WordNet 3.0 © Princeton University (дословно). Тексты Oxford, Cambridge и Merriam-Webster не копируются, на них только ссылки. Лицензии: файл NOTICE.md в репозитории.</p></div><div class="btnrow"><button class="ghost" data-act="checkupdate">Проверить обновления</button><button class="ghost" data-act="resetsettings">Сбросить настройки</button><button class="ghost danger" data-act="resetprogress">Сбросить весь прогресс</button></div></details>';
+  h += '<details class="grp" data-grp="about"' + (U.openGroups.has('about') ? ' open' : '') + '><summary><b>О приложении и данные</b><span>Версия, обновления, сброс.</span></summary><div class="setting"><div class="about"><span>Версия приложения: ' + esc(APP_VERSION) + '</span><span>Карточек: ' + DECK.length + ' · партий: ' + META.batches.length + (last ? ' · последняя: ' + esc(last.date) : '') + '</span><span>Постоянное хранилище: ' + persisted + '</span></div><p class="help">Новые слова и новые версии приложения подтягиваются сами при открытии с интернетом. Кнопка ниже делает это сразу.</p><p class="help">Английские определения слов — из WordNet 3.0 © Princeton University (дословно). Тексты Oxford, Cambridge и Merriam-Webster не копируются, на них только ссылки. Лицензии: файл NOTICE.md в репозитории.</p><details class="updlog"><summary>Журнал проверок обновлений</summary><div id="updlog">' + updLogHTML() + '</div></details></div><div class="btnrow"><button class="ghost" data-act="checkupdate">Проверить обновления</button><button class="ghost" data-act="resetsettings">Сбросить настройки</button><button class="ghost danger" data-act="resetprogress">Сбросить весь прогресс</button></div></details>';
   return h;
 }
 function onSettingChange(el) {
@@ -571,12 +594,76 @@ function onSettingChange(el) {
     return;
   }
   setSetting(key, val);
+  if (key === 'syncAuto' && val && sync.isOn()) sync.syncNow('auto');
   if (key === 'speechRate') speak('Hello, this is a test.');
   applyLook();
   U.dirtyQueue = true;
   if (key === 'quizOptions' || key === 'quizLength' || key === 'quizSource' || key === 'quizSamePos') U.quiz = null;
-  if (def.type === 'number' || def.type === 'text' || key === 'easyButton' || def.showIf) { const y = window.scrollY; renderView(true); window.scrollTo(0, y); }
+  if (def.type === 'number' || def.type === 'text' || key === 'easyButton' || key === 'newLook' || def.showIf) { const y = window.scrollY; renderView(true); window.scrollTo(0, y); }
   refreshChrome();
+}
+
+/* ====================== синхронизация ====================== */
+const fmtDT = (ts) => new Date(ts).toLocaleString('ru-RU', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+function syncBoxHTML() {
+  const i = sync.info();
+  if (!i.on) {
+    return '<div id="syncbox"><div class="setting"><div class="about"><span>Синхронизация не настроена.</span></div><p class="help">Сейчас прогресс хранится только на этом устройстве. Чтобы вести его на телефоне и компьютере одновременно, один раз разверните свой маленький сервер (бесплатно, около 15 минут; инструкция — файл SYNC.md в репозитории), затем подключите к нему устройства.</p></div><div class="btnrow"><button class="primary" data-act="syncfirst">Настроить первое устройство</button><button class="ghost" data-act="syncjoin">Подключить по коду</button></div></div>';
+  }
+  let host = i.url; try { host = new URL(i.url).host; } catch (e) { /* оставляем как есть */ }
+  const st = i.phase === 'syncing' ? 'Синхронизация…' : i.err ? 'Ошибка: ' + i.err : i.last ? 'Последняя синхронизация: ' + fmtDT(i.last) : 'Ещё не синхронизировалось.';
+  return '<div id="syncbox"><div class="setting"><div class="about"><span>Подключено · ' + esc(host) + '</span><span' + (i.err && i.phase !== 'syncing' ? ' class="err"' : '') + '>' + esc(st) + '</span>' +
+    (i.devices ? '<span>Устройств в синхронизации: ' + i.devices + '</span>' : '') +
+    (i.pendingReset ? '<span>Сброс прогресса ждёт отправки на сервер.</span>' : '') +
+    '</div></div><div class="btnrow"><button class="primary" data-act="syncnow">Синхронизировать сейчас</button><button class="ghost" data-act="synccode">Код подключения</button></div>' +
+    '<div class="btnrow"><button class="ghost" data-act="syncoff">Отключить это устройство</button><button class="ghost danger" data-act="syncforget">Удалить данные на сервере</button></div></div>';
+}
+function renderSyncBox() { const el = $('#syncbox'); if (el) el.outerHTML = syncBoxHTML(); }
+/** Что обновить после того, как с сервера пришли данные. Открытую карточку не трогаем. */
+function afterSync() {
+  U.dirtyQueue = true;
+  refreshChrome(); renderSyncBox();
+  if (U.tab === 'stats' || U.tab === 'list') renderView(true);
+}
+function dlgButtons(d, handler) {
+  d.onclick = (e) => { const b = e.target.closest('[data-dlg]'); if (b) handler(b, b.dataset.dlg); };
+}
+function syncCodeDialog(first) {
+  const d = dialog('<h2>' + (first ? 'Устройство подключено' : 'Код подключения') + '</h2><p>' + (first ? 'Чтобы подключить телефон или другой компьютер, скопируйте код ниже и вставьте его там: «Синхронизация» → «Подключить по коду».' : 'Вставьте этот код на другом устройстве: «Синхронизация» → «Подключить по коду».') + '</p><textarea id="sy-code" readonly aria-label="Код подключения"></textarea><p class="help">Код — это пароль к вашему прогрессу (в нём адрес сервера и ключ). Не публикуйте его. Отправьте себе в заметки или мессенджер.</p><div class="btnrow"><button class="ghost" data-dlg="close">Закрыть</button><button class="primary" data-dlg="copy">Скопировать</button></div>');
+  $('#sy-code').value = sync.code();
+  dlgButtons(d, async (b, a) => {
+    if (a === 'close') { closeDialog(); return; }
+    try { await navigator.clipboard.writeText(sync.code()); toast('Скопировано'); }
+    catch (er) { $('#sy-code').select(); toast('Выделено. Нажмите «Скопировать» в меню iOS.'); }
+  });
+}
+function syncFirstDialog() {
+  const d = dialog('<h2>Первое устройство</h2><p>Вставьте адрес вашего сервера (Worker) из панели Cloudflare. Приложение само создаст ключ синхронизации и проверит соединение.</p><label class="lbl" for="sy-url">Адрес сервера</label><input type="url" id="sy-url" placeholder="https://vocab-sync.ваш-поддомен.workers.dev" autocapitalize="off" autocorrect="off" spellcheck="false" inputmode="url"><label class="lbl" for="sy-inv" style="display:block;margin-top:.7rem">Код приглашения <span class="help" style="display:inline">(только если вы задали его на сервере)</span></label><input type="text" id="sy-inv" autocapitalize="off" autocorrect="off" spellcheck="false"><div class="err" id="sy-err" hidden></div><div class="btnrow"><button class="ghost" data-dlg="close">Отмена</button><button class="primary" data-dlg="go">Подключить</button></div>');
+  dlgButtons(d, async (b, a) => {
+    if (a === 'close') { closeDialog(); return; }
+    const err = $('#sy-err'); err.hidden = true;
+    b.disabled = true; b.textContent = 'Проверяю…';
+    try {
+      const p = await sync.ping($('#sy-url').value);
+      const invite = $('#sy-inv').value.trim();
+      if (!p.kv) throw new sync.SyncError('kv', 'Сервер найден, но к нему не привязано хранилище KV с именем SYNC (SYNC.md, шаг 4).');
+      if (p.invite && !invite) throw new sync.SyncError('invite', 'Этот сервер требует код приглашения. Введите его.');
+      await sync.connect({ url: p.url, key: sync.makeKey(), invite });
+      afterSync(); syncCodeDialog(true);
+    } catch (er) { err.hidden = false; err.textContent = er.message; b.disabled = false; b.textContent = 'Подключить'; }
+  });
+}
+function syncJoinDialog() {
+  const d = dialog('<h2>Подключить по коду</h2><p>Вставьте код подключения, который показало первое устройство («Код подключения»).</p><textarea id="sy-code" placeholder="vsync1.…" aria-label="Код подключения" autocapitalize="off" autocorrect="off" spellcheck="false"></textarea><div class="err" id="sy-err" hidden></div><div class="btnrow"><button class="ghost" data-dlg="close">Отмена</button><button class="primary" data-dlg="go">Подключить</button></div>');
+  dlgButtons(d, async (b, a) => {
+    if (a === 'close') { closeDialog(); return; }
+    const err = $('#sy-err'); err.hidden = true;
+    b.disabled = true; b.textContent = 'Подключаю…';
+    try {
+      await sync.connect(sync.decodeCode($('#sy-code').value));
+      closeDialog(); afterSync(); toast('Подключено, прогресс объединён');
+    } catch (er) { err.hidden = false; err.textContent = er.message; b.disabled = false; b.textContent = 'Подключить'; }
+  });
 }
 
 /* ====================== сохранение / загрузка ====================== */
@@ -606,7 +693,7 @@ function exportDialog() {
   };
 }
 function importDialog() {
-  const d = dialog('<h2>Загрузить прогресс</h2><p>Вставьте сохранённый текст или выберите файл.</p><textarea id="imp" placeholder="{ ... }" aria-label="Данные прогресса"></textarea><div style="margin:.6rem 0"><input type="file" id="impfile" accept=".json,application/json,text/plain"></div><label class="chk"><input type="checkbox" id="imprep"> Заменить текущий прогресс (иначе объединить: побеждает более свежий ответ)</label><div class="err" id="imperr" hidden></div><div class="btnrow"><button class="ghost" data-dlg="close">Отмена</button><button class="primary" data-dlg="go">Загрузить</button></div>');
+  const d = dialog('<h2>Загрузить прогресс</h2><p>Вставьте сохранённый текст или выберите файл.</p><textarea id="imp" placeholder="{ ... }" aria-label="Данные прогресса"></textarea><div style="margin:.6rem 0"><input type="file" id="impfile" accept=".json,application/json,text/plain"></div><label class="chk"><input type="checkbox" id="imprep"> Заменить текущий прогресс (иначе объединить: побеждает более свежий ответ)</label>' + (sync.isOn() ? '<p class="help">Синхронизация включена: карточки, которых нет в файле, вернутся с сервера.</p>' : '') + '<div class="err" id="imperr" hidden></div><div class="btnrow"><button class="ghost" data-dlg="close">Отмена</button><button class="primary" data-dlg="go">Загрузить</button></div>');
   $('#impfile').onchange = async (e) => { const f = e.target.files[0]; if (f) $('#imp').value = await f.text(); };
   d.onclick = async (e) => {
     const b = e.target.closest('[data-dlg]'); if (!b) return;
@@ -620,13 +707,67 @@ function importDialog() {
 }
 
 /* ====================== обновления ====================== */
+/* Что считается обновлением: версия на сервере (js/version.js) новее запущенной, либо версия та же, но слов на сервере больше.
+ * Более старая версия на сервере («мерцание» CDN сразу после деплоя) и смена воркера без смены версии обновлением не считаются.
+ * Каждая проверка записывается в журнал (meta.updLog), его видно в «О приложении и данные». */
 let swReg = null;
+const VER_RE = /APP_VERSION\s*=\s*['"](\d+\.\d+\.\d+)['"]/;
+const SRC_RU = { auto: 'авто', manual: 'вручную', sw: 'смена воркера' };
+const RES_RU = { same: 'без изменений', newer: 'есть обновление', older: 'сервер отдал более старую версию', error: 'нет связи' };
+
+async function probeServer() {
+  const [txt, deck] = await Promise.all([
+    fetch('js/version.js', { cache: 'no-cache' }).then((r) => { if (!r.ok) throw new Error('version.js: ' + r.status); return r.text(); }),
+    fetchJSON('data/deck.json')
+  ]);
+  const m = VER_RE.exec(txt);
+  return { ver: m ? m[1] : null, len: Array.isArray(deck) ? deck.length : 0 };
+}
+function judge(p) {
+  const c = p.ver ? cmpVer(p.ver, APP_VERSION) : null;
+  if (c === 1) return 'newer';
+  if (c === -1) return 'older';
+  return p.len > DECK.length ? 'newer' : 'same';
+}
+function updateText() {
+  const i = U.updateInfo;
+  if (!i) return 'Вышла новая версия приложения.';
+  const words = i.words > 0 ? ' · +' + i.words + ' ' + plural(i.words, 'слово', 'слова', 'слов') : '';
+  return i.to && i.to !== i.from
+    ? 'Вышла новая версия: <b>' + esc(i.from) + ' → ' + esc(i.to) + '</b>' + words + '.'
+    : 'Добавлены новые слова: <b>+' + i.words + '</b>.';
+}
+function updLogHTML() {
+  const log = (state.meta.updLog || []).slice(-10).reverse();
+  if (!log.length) return '<p class="help">Проверок пока не было.</p>';
+  return '<ul>' + log.map((e) => '<li>' + esc(new Date(e.t).toLocaleString('ru-RU', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })) +
+    ' · ' + esc(SRC_RU[e.src] || e.src) + ' · ' + esc(RES_RU[e.res] || e.res) +
+    (e.v ? ' · сервер ' + esc(e.v) + ', карточек ' + e.n : '') + (e.e ? ' · ' + esc(e.e) : '') + '</li>').join('') + '</ul>';
+}
+function logCheck(src, res, p, err) {
+  const arr = (state.meta.updLog || []).slice(-19);
+  arr.push({ t: Date.now(), src, res, v: p && p.ver, n: p && p.len, e: err });
+  store.setMeta({ updLog: arr });
+  const el = $('#updlog'); if (el) el.innerHTML = updLogHTML();
+}
+async function runCheck(src) {
+  let p;
+  try { p = await probeServer(); }
+  catch (e) { logCheck(src, 'error', null, String((e && e.message) || e).slice(0, 80)); return { res: 'error' }; }
+  const res = judge(p);
+  logCheck(src, res, p);
+  if (res === 'newer') {
+    U.updateInfo = { from: APP_VERSION, to: p.ver, words: Math.max(0, p.len - DECK.length) };
+    U.updateReady = true; renderBanners();
+  }
+  return { res, p };
+}
 function registerSW() {
   if (!('serviceWorker' in navigator)) return;
   let had = !!navigator.serviceWorker.controller;
   navigator.serviceWorker.addEventListener('controllerchange', () => {
-    if (had) { U.updateReady = true; renderBanners(); }
-    had = true;
+    if (!had) { had = true; return; }      // первая установка воркера — не обновление
+    runCheck('sw');                         // новый воркер занял место старого: смотрим, действительно ли версия новее
   });
   navigator.serviceWorker.register('sw.js').then((reg) => { swReg = reg; }).catch(() => { /* офлайн-режим недоступен */ });
 }
@@ -634,20 +775,17 @@ let lastSoft = Date.now();
 async function softCheck() {
   if (Date.now() - lastSoft < 30 * 60000) return;
   lastSoft = Date.now();
-  try {
-    if (swReg) swReg.update();
-    const deck = await fetchJSON('data/deck.json');
-    if (deck.length !== DECK.length) { U.deckNew = Math.max(0, deck.length - DECK.length); U.updateReady = true; renderBanners(); }
-  } catch (e) { /* нет сети */ }
+  if (swReg) swReg.update().catch(() => {});
+  await runCheck('auto');
 }
 async function checkUpdate() {
   toast('Проверяю…', 6000);
-  try {
-    if (swReg) await swReg.update();
-    const deck = await fetchJSON('data/deck.json');
-    if (deck.length !== DECK.length) { toast('Найдены обновления, перезапуск…'); setTimeout(() => location.reload(), 900); }
-    else toast('Установлена последняя версия');
-  } catch (e) { toast('Нет связи с сервером. Приложение работает офлайн.'); }
+  try { if (swReg) await swReg.update(); } catch (e) { /* нет сети */ }
+  const r = await runCheck('manual');
+  if (r.res === 'error') toast('Нет связи с сервером. Приложение работает офлайн.');
+  else if (r.res === 'newer') { toast('Найдена версия ' + (r.p.ver || '') + ', перезапуск…'); setTimeout(() => location.reload(), 900); }
+  else if (r.res === 'older') toast('Сервер пока отдаёт более старую версию (' + r.p.ver + '). Подождите несколько минут и повторите.', 6000);
+  else toast('Установлена последняя версия (' + APP_VERSION + ')');
 }
 
 /* ====================== маршрутизация ====================== */
@@ -694,8 +832,22 @@ const ACT = {
   dismissnew: () => { U.deckNew = 0; renderBanners(); },
   hideinstall: () => { store.setMeta({ hideInstall: true }); renderBanners(); },
   checkupdate: () => checkUpdate(),
+  syncfirst: () => syncFirstDialog(),
+  syncjoin: () => syncJoinDialog(),
+  synccode: () => syncCodeDialog(false),
+  syncnow: async () => {
+    toast('Синхронизирую…', 6000);
+    const r = await sync.syncNow('manual');
+    if (r.ok) { afterSync(); toast(r.stale ? 'Прогресс был сброшен на другом устройстве, здесь тоже' : 'Готово: ' + (r.changed ? 'получено изменений: ' + r.changed : 'всё актуально')); }
+    else toast(r.error, 6000);
+  },
+  syncoff: async () => { if (await confirmDialog('Отключить это устройство?', 'Прогресс на этом устройстве останется. Данные на сервере тоже останутся: подключиться снова можно по коду.', 'Отключить')) { sync.disconnect(); afterSync(); toast('Устройство отключено'); } },
+  syncforget: async () => {
+    if (!(await confirmDialog('Удалить данные на сервере?', 'Прогресс на сервере будет стёрт, это устройство отключится. На самом устройстве прогресс сохранится; остальные устройства перестанут получать обновления, пока вы не настроите синхронизацию заново.', 'Удалить', true))) return;
+    try { await sync.forget(); afterSync(); toast('Данные на сервере удалены'); } catch (e) { toast(e.message, 6000); }
+  },
   resetsettings: async () => { if (await confirmDialog('Сбросить настройки?', 'Все параметры вернутся к значениям по умолчанию. Прогресс карточек не изменится.', 'Сбросить')) { store.resetSettings(); applyLook(); U.dirtyQueue = true; U.quiz = null; renderView(true); refreshChrome(); toast('Настройки сброшены'); } },
-  resetprogress: async () => { if (await confirmDialog('Сбросить весь прогресс?', 'Все карточки снова станут новыми, журнал занятий очистится. Сначала можно сохранить копию в разделе «Резервные копии».', 'Сбросить всё', true)) { store.resetAllProgress(); U.dirtyQueue = true; U.quiz = null; renderView(true); refreshChrome(); toast('Прогресс сброшен'); } }
+  resetprogress: async () => { const on = sync.isOn(); if (await confirmDialog(on ? 'Сбросить прогресс на всех устройствах?' : 'Сбросить весь прогресс?', 'Все карточки снова станут новыми, журнал занятий очистится.' + (on ? ' Включена синхронизация, поэтому прогресс обнулится и на сервере, и на остальных подключённых устройствах (когда они синхронизируются). Это нельзя отменить.' : '') + ' Сначала можно сохранить копию в разделе «Резервные копии».', on ? 'Сбросить везде' : 'Сбросить всё', true)) { if (on) sync.markReset(); store.resetAllProgress(); if (on) sync.syncNow('reset'); U.dirtyQueue = true; U.quiz = null; renderView(true); refreshChrome(); toast('Прогресс сброшен'); } }
 };
 
 document.addEventListener('click', (e) => {
@@ -757,8 +909,11 @@ async function boot() {
   buildQueue();
   refreshChrome(); renderView(true);
   registerSW();
+  sync.onStatus(renderSyncBox);
+  store.onChange((w) => { if (w === 'remote') afterSync(); });
+  sync.init();
   store.requestPersist().then((r) => store.setMeta({ persist: r }));
 }
 boot();
 // для отладки и автотестов
-window.__vocab = { U, state, srs, get DECK() { return DECK; } };
+window.__vocab = { U, state, srs, store, sync, get DECK() { return DECK; } };

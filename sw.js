@@ -7,12 +7,12 @@
  * ВЕРСИЯ вида MAJOR.DICT.PATCH: первая цифра — крупное обновление функционала, вторая — обновление словаря
  * (поднимает tools/add_cards.py), третья — мелкие правки кода. Менять VERSION и js/version.js всегда вместе.
  */
-const VERSION = '2.1.0';
+const VERSION = '3.0.0';
 const CACHE = 'vocab-' + VERSION;
 const SHELL = [
   './', 'index.html', 'manifest.webmanifest',
-  'css/app.css',
-  'js/version.js', 'js/util.js', 'js/schema.js', 'js/store.js', 'js/srs.js', 'js/app.js',
+  'css/app.css', 'css/ui2.css',
+  'js/version.js', 'js/util.js', 'js/schema.js', 'js/merge.js', 'js/store.js', 'js/srs.js', 'js/sync.js', 'js/ui2.js', 'js/app.js',
   'data/deck.json', 'data/meta.json',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png', 'icons/favicon-32.png'
 ];

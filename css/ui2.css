@@ -1,0 +1,296 @@
+/* «Новый вид» (ui2). Включается настройкой «Новый вид» (атрибут data-ui="2" на <html>).
+ * ВСЕ правила ниже начинаются с html[data-ui="2"], поэтому при выключенном тумблере этот файл ничего не меняет
+ * и приложение выглядит как раньше (css/app.css). Разметку (js/app.js) этот слой не меняет, только оформляет.
+ * Принципы: нативное ощущение iOS (стеклянные панели, крупные заголовки, сгруппированные списки, переключатели iOS),
+ * мягкая глубина вместо рамок, пружинные анимации, прилипающая панель ответов, листы снизу вместо диалогов.
+ * Анимации отключаются настройкой «Без анимации» и системной «уменьшить движение». */
+
+html[data-ui="2"]{
+  --bg:#F2F2F7; --surface:#FFFFFF; --ink:#101114; --muted:#6C6C74; --line:rgba(60,60,67,.16); --soft:rgba(120,120,128,.12);
+  --seg-on:#FFFFFF; --switch-on:#34C759;
+  --glass:rgba(255,255,255,.74); --glass-edge:rgba(0,0,0,.07);
+  --shadow-1:0 0 0 0 transparent;
+  --shadow-2:0 1px 2px rgba(16,24,40,.06),0 12px 30px -14px rgba(16,24,40,.34);
+  --good:#248A3D; --warn:#C77700; --bad:#D70015;
+  --tab-h:72px; --r-card:28px; --r-box:20px;
+  --ease:cubic-bezier(.22,1,.36,1); --spring:cubic-bezier(.3,1.35,.45,1);
+  --ui-font:-apple-system,BlinkMacSystemFont,"SF Pro Display","SF Pro Text",system-ui,"Segoe UI",Roboto,sans-serif;
+  --ui-rounded:ui-rounded,"SF Pro Rounded",-apple-system,BlinkMacSystemFont,system-ui,"Segoe UI",Roboto,sans-serif;
+  --font-body:var(--ui-font);
+  --ttl:"Словарь";
+}
+html[data-ui="2"][data-theme="dark"]{
+  --bg:#000000; --surface:#1C1C1E; --ink:#F5F5F7; --muted:#9B9BA3; --line:rgba(235,235,245,.14); --soft:rgba(120,120,128,.24);
+  --seg-on:#636366; --switch-on:#30D158;
+  --glass:rgba(34,34,37,.72); --glass-edge:rgba(255,255,255,.1);
+  --shadow-1:0 0 0 0 transparent;
+  --shadow-2:0 0 0 .5px rgba(255,255,255,.09),0 14px 32px -16px rgba(0,0,0,.95);
+  --good:#30D158; --warn:#FFB340; --bad:#FF6961;
+}
+@media (prefers-color-scheme:dark){
+  html[data-ui="2"]:not([data-theme="light"]){
+    --bg:#000000; --surface:#1C1C1E; --ink:#F5F5F7; --muted:#9B9BA3; --line:rgba(235,235,245,.14); --soft:rgba(120,120,128,.24);
+    --seg-on:#636366; --switch-on:#30D158;
+    --glass:rgba(34,34,37,.72); --glass-edge:rgba(255,255,255,.1);
+    --shadow-1:0 0 0 0 transparent;
+    --shadow-2:0 0 0 .5px rgba(255,255,255,.09),0 14px 32px -16px rgba(0,0,0,.95);
+    --good:#30D158; --warn:#FFB340; --bad:#FF6961;
+  }
+}
+html[data-ui="2"][data-tab="learn"]{--ttl:"Карточки"}
+html[data-ui="2"][data-tab="quiz"]{--ttl:"Тест"}
+html[data-ui="2"][data-tab="list"]{--ttl:"Список"}
+html[data-ui="2"][data-tab="stats"]{--ttl:"Итоги"}
+html[data-ui="2"][data-tab="settings"]{--ttl:"Настройки"}
+
+/* ---------- фон и общая раскладка ---------- */
+html[data-ui="2"] body{background:var(--bg);letter-spacing:-.003em;-webkit-font-smoothing:antialiased}
+html[data-ui="2"] .app{gap:1.1rem;padding-top:calc(env(safe-area-inset-top) + 1.4rem)}
+html[data-ui="2"] h1,html[data-ui="2"] h2{font-family:var(--ui-font);font-weight:700;letter-spacing:-.02em}
+html[data-ui="2"] h2{font-size:1.45rem}
+html[data-ui="2"] button{transition:transform .35s var(--spring),background-color .2s,box-shadow .2s,filter .2s}
+html[data-ui="2"] button:active:not(:disabled){transform:scale(.965)}
+html[data-ui="2"] :focus-visible{outline-offset:3px;border-radius:10px}
+
+/* ---------- заголовок: крупный, как в iOS; уменьшенный при прокрутке ---------- */
+html[data-ui="2"] .top{gap:1rem}
+html[data-ui="2"] .brand{flex-direction:column;align-items:flex-start;flex-wrap:nowrap;gap:.2rem}
+html[data-ui="2"] .brand h1{font-size:0;line-height:0;margin:0}
+html[data-ui="2"] .brand h1::after{content:var(--ttl);display:block;font:700 2.5rem/1.08 var(--font-display);letter-spacing:-.025em;color:var(--ink)}
+html[data-ui="2"] .sub{font-size:.88rem}
+html[data-ui="2"]:not([data-tab="learn"]) .stats,
+html[data-ui="2"]:not([data-tab="learn"]) .bar{display:none}
+html[data-ui="2"] .stats{gap:.6rem}
+html[data-ui="2"] .stat{border:0;border-radius:var(--r-box);padding:.75rem .95rem}
+html[data-ui="2"] .stat b{font:700 1.85rem/1.05 var(--ui-rounded);letter-spacing:-.02em}
+html[data-ui="2"] .stat span{font-weight:500}
+html[data-ui="2"] .bar{height:8px;border-radius:4px;background:var(--soft)}
+html[data-ui="2"] .bar i{border-radius:4px}
+html[data-ui="2"] #ui2-nav{display:flex;position:fixed;top:0;left:0;right:0;z-index:30;height:calc(env(safe-area-inset-top) + 46px);padding-top:env(safe-area-inset-top);align-items:center;justify-content:center;background:var(--glass);-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px);box-shadow:0 .5px 0 var(--glass-edge);opacity:0;visibility:hidden;transform:translateY(-8px);pointer-events:none;transition:opacity .25s,transform .4s var(--ease),visibility 0s .4s}
+html[data-ui="2"].ui2-scrolled #ui2-nav{opacity:1;visibility:visible;transform:none;transition:opacity .25s,transform .4s var(--ease),visibility 0s}
+html[data-ui="2"] #ui2-nav b{font:600 1.05rem var(--ui-font)}
+html[data-ui="2"] #ui2-nav b::after{content:var(--ttl)}
+#ui2-nav{display:none}
+
+/* ---------- плавающая панель разделов со «стеклом» и скользящим выделением ---------- */
+html[data-ui="2"] .tabbar{background:none;-webkit-backdrop-filter:none;backdrop-filter:none;border:0;pointer-events:none;padding:0 max(.75rem,env(safe-area-inset-right)) calc(env(safe-area-inset-bottom) + .55rem) max(.75rem,env(safe-area-inset-left))}
+html[data-ui="2"] .tabbar .in{pointer-events:auto;position:relative;max-width:31rem;padding:5px;border-radius:28px;background:var(--glass);-webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px);box-shadow:0 10px 28px -12px rgba(16,24,40,.4),inset 0 0 0 .5px var(--glass-edge)}
+html[data-ui="2"] .tabbar .in::before{content:"";position:absolute;top:5px;bottom:5px;left:5px;width:calc((100% - 10px) / 5);border-radius:23px;background:color-mix(in srgb,var(--accent) 15%,transparent);transition:transform .55s var(--spring)}
+html[data-ui="2"] .tabbar .in:has(.tab:nth-child(2)[aria-selected="true"])::before{transform:translateX(100%)}
+html[data-ui="2"] .tabbar .in:has(.tab:nth-child(3)[aria-selected="true"])::before{transform:translateX(200%)}
+html[data-ui="2"] .tabbar .in:has(.tab:nth-child(4)[aria-selected="true"])::before{transform:translateX(300%)}
+html[data-ui="2"] .tabbar .in:has(.tab:nth-child(5)[aria-selected="true"])::before{transform:translateX(400%)}
+html[data-ui="2"] .tab{height:52px;border-radius:23px;gap:1px;font-size:.64rem;font-weight:600;letter-spacing:0;transition:color .25s,transform .35s var(--spring)}
+html[data-ui="2"] .tab svg{width:23px;height:23px;transition:transform .5s var(--spring)}
+html[data-ui="2"] .tab[aria-selected="true"] svg{transform:translateY(-1px) scale(1.1)}
+html[data-ui="2"] .tab:active:not(:disabled){transform:scale(.92)}
+html[data-ui="2"] .tab .badge{top:3px;left:calc(50% + 6px);background:#FF3B30;box-shadow:0 0 0 2px var(--surface);font-weight:700}
+
+/* ---------- элементы управления ---------- */
+html[data-ui="2"] .ctl{display:grid;grid-template-columns:repeat(auto-fit,minmax(9.5rem,1fr));gap:.55rem}
+html[data-ui="2"] .ctl .seg{grid-column:1/-1;display:flex}
+html[data-ui="2"] .ctl .seg button{flex:1}
+html[data-ui="2"] .ctl input[type=search]{grid-column:1/-1;min-width:0}
+html[data-ui="2"] .ctl select{width:100%;min-width:0;text-overflow:ellipsis}
+html[data-ui="2"] .seg{border:0;background:var(--soft);padding:2px;border-radius:11px}
+html[data-ui="2"] .seg button{border-radius:9px;color:var(--ink);padding:.42rem .85rem;font-weight:500}
+html[data-ui="2"] .seg button[aria-pressed="true"]{background:var(--seg-on);color:var(--ink);font-weight:600;box-shadow:0 1px 3px rgba(0,0,0,.16),0 0 0 .5px rgba(0,0,0,.04)}
+html[data-ui="2"] select{-webkit-appearance:none;appearance:none;border:0;background:var(--soft) url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'><path d='M1 1.5 6 6.5 11 1.5' fill='none' stroke='%238E8E93' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/></svg>") no-repeat right .75rem center/11px;border-radius:12px;padding:.45rem 2.2rem .45rem .85rem;font-weight:500;color:var(--ink)}
+html[data-ui="2"] input[type=search],
+html[data-ui="2"] input[type=text],
+html[data-ui="2"] input[type=url],
+html[data-ui="2"] input[type=number],
+html[data-ui="2"] textarea{-webkit-appearance:none;appearance:none;border:0;background:var(--soft);border-radius:14px;padding:.55rem .9rem;color:var(--ink)}
+html[data-ui="2"] input[type=search]{padding-left:2.4rem;background:var(--soft) url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='18' height='18' viewBox='0 0 24 24' fill='none' stroke='%238E8E93' stroke-width='2.4' stroke-linecap='round'><circle cx='11' cy='11' r='7'/><line x1='20' y1='20' x2='16.2' y2='16.2'/></svg>") no-repeat .8rem center}
+html[data-ui="2"] input[type=file]{max-width:100%;font-size:.85rem;color:var(--muted)}
+html[data-ui="2"] input[type=file]::file-selector-button{border:0;border-radius:12px;background:var(--soft);color:var(--accent);font:600 .9rem var(--ui-font);padding:.55rem .95rem;margin-right:.7rem;cursor:pointer}
+html[data-ui="2"] input[type=checkbox],html[data-ui="2"] input[type=radio]{accent-color:var(--accent);width:1.2rem;height:1.2rem}
+html[data-ui="2"] .sw input[type=checkbox]{width:100%;height:100%}
+html[data-ui="2"] input::placeholder,html[data-ui="2"] textarea::placeholder{color:var(--muted);opacity:.8}
+html[data-ui="2"] input:focus-visible,html[data-ui="2"] textarea:focus-visible,html[data-ui="2"] select:focus-visible{outline:2px solid var(--accent);outline-offset:0}
+html[data-ui="2"] .primary{border-radius:15px;padding:.8rem 1.25rem;font-weight:600;box-shadow:0 8px 18px -8px color-mix(in srgb,var(--accent) 70%,transparent)}
+html[data-ui="2"] .ghost{border:0;background:var(--soft);border-radius:15px;padding:.75rem 1.1rem;font-weight:600;color:var(--accent)}
+html[data-ui="2"] .ghost.danger,html[data-ui="2"] .danger{color:var(--bad);border:0}
+html[data-ui="2"] .ghost.danger{background:color-mix(in srgb,var(--bad) 12%,transparent)}
+html[data-ui="2"] .linkbtn{color:var(--accent);text-decoration:none;font-weight:500;font-size:.85rem}
+html[data-ui="2"] .iconbtn{border:0;border-radius:50%;width:2.6rem;height:2.6rem;background:color-mix(in srgb,var(--accent) 13%,transparent);color:var(--accent)}
+html[data-ui="2"] .iconbtn.sm{width:2rem;height:2rem}
+html[data-ui="2"] .iconbtn:active{color:var(--accent);border:0}
+html[data-ui="2"] .chip{border:0;background:var(--soft);font-weight:600;padding:.36rem .65rem}
+html[data-ui="2"] .chip.new{background:color-mix(in srgb,var(--accent) 14%,transparent);color:var(--accent)}
+html[data-ui="2"] .chip.ok{background:color-mix(in srgb,var(--good) 16%,transparent);color:var(--good)}
+html[data-ui="2"] .chip.close{background:color-mix(in srgb,var(--warn) 18%,transparent);color:var(--warn)}
+html[data-ui="2"] .chip.bad{background:color-mix(in srgb,var(--bad) 15%,transparent);color:var(--bad)}
+
+/* ---------- карточка ---------- */
+html[data-ui="2"] .qline{font-size:.82rem;padding:0 .3rem}
+html[data-ui="2"] .card{position:relative;border:0;border-radius:var(--r-card);box-shadow:var(--shadow-2);overflow:clip;touch-action:pan-y}
+html[data-ui="2"] .rule{display:none}
+html[data-ui="2"] .card-top{padding:1rem 1.15rem .1rem}
+html[data-ui="2"] .prompt{padding:1.9rem 1.5rem 2.1rem}
+html[data-ui="2"] .word{font-size:clamp(2.4rem,11vw,3.7rem);font-weight:700;letter-spacing:-.025em}
+html[data-ui="2"] .word.tr{font-size:clamp(1.9rem,8vw,2.7rem)}
+html[data-ui="2"] .ipa{font-family:var(--ui-rounded);font-weight:500;margin-top:.6rem}
+html[data-ui="2"] .hint{font-size:.82rem}
+html[data-ui="2"] .ctxline{border-left:0;padding:.7rem .9rem;border-radius:14px;background:var(--soft);font-size:1rem}
+html[data-ui="2"] .reveal{padding:0 1.1rem 1.1rem}
+html[data-ui="2"] .reveal .primary{width:100%;padding:1rem;border-radius:18px;font-size:1.05rem}
+html[data-ui="2"] .typebox{padding:0 1.1rem 1rem}
+html[data-ui="2"] .typebox input{min-height:3rem;border-radius:16px;font-size:max(16px,1.05rem)}
+html[data-ui="2"] .answer{padding:0 1.5rem 1.4rem;gap:1.3rem}
+html[data-ui="2"] .ans-head{border-top:.5px solid var(--line);padding-top:1.1rem}
+html[data-ui="2"] .tr-main{font-family:var(--font-display);font-weight:700;letter-spacing:-.015em}
+html[data-ui="2"] .prompt .hint{font:italic 500 1.05rem/1.3 var(--font-display);color:var(--muted)}
+html[data-ui="2"] .sec h3,html[data-ui="2"] .panel h3{font-size:.85rem;letter-spacing:0;text-transform:none;font-weight:600;margin-bottom:.5rem}
+html[data-ui="2"] .ex li{border-left:3px solid color-mix(in srgb,var(--accent) 38%,transparent);border-radius:2px}
+html[data-ui="2"] .posh{border:0;background:none;padding:0;margin-bottom:.35rem;font:italic 600 .95rem/1.2 var(--font-display);color:var(--accent)}
+html[data-ui="2"] .sense.main .st{font-size:1.04rem}
+html[data-ui="2"] details.more>summary{display:inline-flex;align-items:center;gap:.35rem;background:color-mix(in srgb,var(--accent) 11%,transparent);padding:.4rem .8rem;border-radius:999px;font-size:.85rem}
+html[data-ui="2"] .note{border-left:0;border-radius:14px;background:color-mix(in srgb,var(--warn) 13%,var(--surface))}
+html[data-ui="2"] .miniacts{padding-top:.4rem}
+
+/* панель ответов: прилипает над панелью разделов, пока длинный ответ прокручивается */
+html[data-ui="2"] .actions{position:sticky;bottom:calc(var(--tab-h) + env(safe-area-inset-bottom) + .5rem);z-index:6;margin:0 .6rem .6rem;padding:.45rem;gap:.4rem;border-radius:23px;background:var(--surface);box-shadow:0 8px 22px -10px rgba(16,24,40,.35),inset 0 0 0 .5px var(--glass-edge)}
+html[data-ui="2"] .btn{border:0;border-radius:17px;padding:.7rem .25rem;font-weight:700;font-size:.95rem}
+html[data-ui="2"] .btn small{font-weight:500;opacity:.85}
+html[data-ui="2"] .btn.again{background:color-mix(in srgb,var(--bad) 14%,transparent)}
+html[data-ui="2"] .btn.hard{background:color-mix(in srgb,var(--warn) 17%,transparent)}
+html[data-ui="2"] .btn.good{background:color-mix(in srgb,var(--good) 16%,transparent)}
+html[data-ui="2"] .btn.easy{background:color-mix(in srgb,var(--accent) 15%,transparent)}
+
+/* подсказка при свайпе карточки */
+html[data-ui="2"] .card[data-swipe]{box-shadow:0 0 0 3px color-mix(in srgb,var(--sc,var(--good)) 55%,transparent),var(--shadow-2)}
+html[data-ui="2"] .card[data-swipe]::after{content:attr(data-label);position:absolute;top:3.6rem;z-index:8;font:800 .95rem/1 var(--ui-font);padding:.45rem .8rem;border-radius:999px;border:2.5px solid currentColor;background:color-mix(in srgb,var(--surface) 80%,transparent);opacity:var(--sw,0);pointer-events:none}
+html[data-ui="2"] .card[data-swipe="good"]{--sc:var(--good)}
+html[data-ui="2"] .card[data-swipe="good"]::after{left:1rem;color:var(--good);transform:rotate(-8deg)}
+html[data-ui="2"] .card[data-swipe="again"]{--sc:var(--bad)}
+html[data-ui="2"] .card[data-swipe="again"]::after{right:1rem;color:var(--bad);transform:rotate(8deg)}
+
+/* пустое состояние */
+html[data-ui="2"] .empty{border:0;border-radius:var(--r-card);box-shadow:var(--shadow-1);padding:2.2rem 1.4rem}
+html[data-ui="2"] .result-list li{border-radius:12px}
+
+/* ---------- тест ---------- */
+html[data-ui="2"] .opts{padding:0 1.1rem 1.1rem;gap:.55rem}
+html[data-ui="2"] .opt{border:0;border-radius:17px;background:var(--soft);padding:.9rem 1rem;font-weight:500;align-items:center}
+html[data-ui="2"] .opt kbd{border:0;background:var(--surface);min-width:1.7rem;text-align:center;border-radius:8px;padding:2px 0;font-weight:700;color:var(--muted)}
+html[data-ui="2"] .opt.ok{background:color-mix(in srgb,var(--good) 22%,var(--surface))}
+html[data-ui="2"] .opt.no{background:color-mix(in srgb,var(--bad) 20%,var(--surface))}
+
+/* ---------- список: сгруппированный блок, как в «Настройках» iOS ---------- */
+html[data-ui="2"] .list{gap:0;background:var(--surface);border-radius:var(--r-box);box-shadow:var(--shadow-1);overflow:clip}
+html[data-ui="2"] .lrow{background:none;border:0;border-radius:0;border-top:.5px solid var(--line)}
+html[data-ui="2"] .lrow:first-child{border-top:0}
+html[data-ui="2"] .lrow{content-visibility:auto;contain-intrinsic-size:auto 3.3rem}
+html[data-ui="2"] .lhead{padding:.85rem 1rem;transition:background-color .2s}
+html[data-ui="2"] button.lhead:active:not(:disabled){background:var(--soft);transform:none}
+html[data-ui="2"] .lhead::after{content:"";flex:none;width:.45rem;height:.45rem;border-right:2px solid color-mix(in srgb,var(--muted) 55%,transparent);border-bottom:2px solid color-mix(in srgb,var(--muted) 55%,transparent);transform:rotate(-45deg);transition:transform .35s var(--spring)}
+html[data-ui="2"] .lhead[aria-expanded="true"]::after{transform:rotate(45deg)}
+html[data-ui="2"] .lhead .w{font-weight:700}
+html[data-ui="2"] .ldetail{border-top:.5px solid var(--line);background:color-mix(in srgb,var(--soft) 45%,transparent)}
+html[data-ui="2"] .dot{width:10px;height:10px}
+
+/* ---------- итоги ---------- */
+html[data-ui="2"] .panel{border:0;border-radius:var(--r-box);box-shadow:var(--shadow-1);padding:1.1rem}
+html[data-ui="2"] .kpi{border-radius:16px;background:var(--soft)}
+html[data-ui="2"] .kpi b{font-family:var(--ui-rounded);font-weight:700;letter-spacing:-.02em}
+html[data-ui="2"] .fc .col i{border-radius:9px 9px 4px 4px;background:linear-gradient(to top,var(--accent),color-mix(in srgb,var(--accent) 50%,transparent));opacity:1;transform-origin:bottom}
+html[data-ui="2"] .dist .r .tr{height:.7rem;border-radius:.35rem;background:var(--soft)}
+html[data-ui="2"] .dist .r .tr i{border-radius:.35rem;background:linear-gradient(to right,color-mix(in srgb,var(--accent) 55%,transparent),var(--accent));transform-origin:left}
+
+/* ---------- настройки: сгруппированные списки с цветными значками ---------- */
+html[data-ui="2"] details.grp{border:0;border-radius:var(--r-box);box-shadow:var(--shadow-1)}
+html[data-ui="2"] details.grp+details.grp{margin-top:.7rem}
+html[data-ui="2"] details.grp>summary{padding:.8rem 2.6rem .8rem 4rem;min-height:3.6rem;justify-content:center}
+html[data-ui="2"] details.grp>summary::before{content:"";position:absolute;left:1rem;top:50%;width:32px;height:32px;margin-top:-16px;border-radius:9px;background:#8E8E93 no-repeat center/19px;box-shadow:inset 0 0 0 .5px rgba(0,0,0,.08)}
+html[data-ui="2"] details.grp>summary::after{top:50%;right:1.1rem;width:.5rem;height:.5rem;margin-top:-.3rem;border-color:color-mix(in srgb,var(--muted) 55%,transparent);transform:rotate(-45deg);transition:transform .4s var(--spring)}
+html[data-ui="2"] details.grp[open]>summary::after{top:50%;transform:rotate(45deg)}
+html[data-ui="2"] details.grp>summary b{font-size:1.02rem;font-weight:600}
+html[data-ui="2"] details.grp>summary span{padding-right:0;line-height:1.3}
+html[data-ui="2"] .setting{border-top:.5px solid var(--line);padding:.9rem 1rem 1rem}
+html[data-ui="2"] .btnrow{border-top:.5px solid var(--line)}
+html[data-ui="2"] .sw{width:51px;height:31px}
+html[data-ui="2"] .sw i{background:rgba(120,120,128,.32);transition:background-color .3s}
+html[data-ui="2"] .sw i::after{top:2px;left:2px;width:27px;height:27px;box-shadow:0 3px 8px rgba(0,0,0,.15),0 1px 1px rgba(0,0,0,.16),0 3px 1px rgba(0,0,0,.1);transition:transform .4s var(--spring)}
+html[data-ui="2"] .sw input:checked+i{background:var(--switch-on)}
+html[data-ui="2"] .sw input:checked+i::after{transform:translateX(20px)}
+html[data-ui="2"] .setting .rng output{font-family:var(--ui-rounded)}
+html[data-ui="2"] .updlog li{border-top:.5px solid var(--line)}
+html[data-ui="2"] details.grp[data-grp="sched"]>summary::before{background-color:#FF9500;background-image:url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><circle cx='12' cy='12' r='9'/><polyline points='12 7 12 12 15.5 14'/></svg>")}
+html[data-ui="2"] details.grp[data-grp="session"]>summary::before{background-color:#5856D6;background-image:url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><polygon points='12 3 3 8 12 13 21 8 12 3'/><polyline points='3 13 12 18 21 13'/></svg>")}
+html[data-ui="2"] details.grp[data-grp="card"]>summary::before{background-color:#007AFF;background-image:url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><rect x='4' y='5' width='16' height='14' rx='3'/><line x1='8' y1='10' x2='16' y2='10'/><line x1='8' y1='14' x2='13' y2='14'/></svg>")}
+html[data-ui="2"] details.grp[data-grp="sound"]>summary::before{background-color:#FF2D55;background-image:url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='M11 5 6 9H3v6h3l5 4z'/><path d='M15.5 8.5a5 5 0 0 1 0 7'/><path d='M18.5 5.5a9 9 0 0 1 0 13'/></svg>")}
+html[data-ui="2"] details.grp[data-grp="quiz"]>summary::before{background-color:#34C759;background-image:url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><circle cx='12' cy='12' r='9'/><polyline points='8 12.5 11 15.5 16 9'/></svg>")}
+html[data-ui="2"] details.grp[data-grp="look"]>summary::before{background-color:#AF52DE;background-image:url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><circle cx='12' cy='12' r='4'/><line x1='12' y1='2' x2='12' y2='4'/><line x1='12' y1='20' x2='12' y2='22'/><line x1='2' y1='12' x2='4' y2='12'/><line x1='20' y1='12' x2='22' y2='12'/><line x1='5' y1='5' x2='6.5' y2='6.5'/><line x1='17.5' y1='17.5' x2='19' y2='19'/><line x1='5' y1='19' x2='6.5' y2='17.5'/><line x1='17.5' y1='6.5' x2='19' y2='5'/></svg>")}
+html[data-ui="2"] details.grp[data-grp="sync"]>summary::before{background-color:#32ADE6;background-image:url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><polyline points='21 4 21 9 16 9'/><path d='M20 12a8 8 0 0 1-14.3 4.9'/><polyline points='3 20 3 15 8 15'/><path d='M4 12a8 8 0 0 1 14.3-4.9'/></svg>")}
+html[data-ui="2"] details.grp[data-grp="backup"]>summary::before{background-color:#8E8E93;background-image:url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><rect x='3' y='4' width='18' height='5' rx='1.5'/><path d='M5 9v9a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V9'/><line x1='10' y1='13' x2='14' y2='13'/></svg>")}
+html[data-ui="2"] details.grp[data-grp="about"]>summary::before{background-color:#636366;background-image:url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><circle cx='12' cy='12' r='9'/><line x1='12' y1='11' x2='12' y2='16'/><line x1='12' y1='8' x2='12.01' y2='8'/></svg>")}
+
+/* ---------- баннеры, уведомления, листы ---------- */
+html[data-ui="2"] .banner{border:0;border-radius:18px;box-shadow:var(--shadow-1);background:color-mix(in srgb,var(--accent) 9%,var(--surface))}
+html[data-ui="2"] .banner.warn{background:color-mix(in srgb,var(--warn) 12%,var(--surface))}
+html[data-ui="2"] .toast{border-radius:999px;padding:.7rem 1.2rem;background:color-mix(in srgb,var(--ink) 90%,transparent);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);font-weight:500}
+html[data-ui="2"] .dlg{margin:auto auto 0;width:min(100%,34rem);max-width:100%;max-height:90vh;border:0;border-radius:30px 30px 0 0;padding:.6rem 1.25rem calc(1.25rem + env(safe-area-inset-bottom));box-shadow:0 -20px 60px -20px rgba(0,0,0,.45);background:var(--surface)}
+html[data-ui="2"] .dlg::before{content:"";display:block;width:40px;height:5px;margin:.15rem auto .9rem;border-radius:3px;background:color-mix(in srgb,var(--muted) 45%,transparent)}
+html[data-ui="2"] .dlg::backdrop{background:rgba(0,0,0,.38);-webkit-backdrop-filter:blur(3px);backdrop-filter:blur(3px)}
+html[data-ui="2"] .dlg .btnrow{flex-direction:column-reverse;gap:.5rem;justify-content:stretch}
+html[data-ui="2"] .dlg .btnrow button{width:100%;padding:.9rem 1rem;border-radius:16px;font-size:1rem}
+html[data-ui="2"] .dlg label.chk{padding:.2rem 0}
+@media (min-width:700px){
+  html[data-ui="2"] .dlg{margin:auto;border-radius:28px;padding:1.4rem 1.5rem 1.5rem}
+  html[data-ui="2"] .dlg::before{display:none}
+}
+@media (hover:none){
+  html[data-ui="2"] .reveal + p.hint,html[data-ui="2"] .btn .k,html[data-ui="2"] .opt kbd{display:none}
+}
+@media (hover:hover){
+  html[data-ui="2"] .lhead:hover{background:var(--soft)}
+  html[data-ui="2"] .opt:not(:disabled):hover{background:color-mix(in srgb,var(--accent) 12%,var(--soft))}
+  html[data-ui="2"] .ghost:hover{filter:brightness(.96)}
+}
+@media (max-width:420px){
+  html[data-ui="2"] .actions{margin:0 .45rem .45rem;gap:.3rem;padding:.35rem}
+  html[data-ui="2"] .btn{font-size:.85rem;padding:.65rem .15rem}
+  html[data-ui="2"] .answer{padding:0 1.15rem 1.2rem}
+  html[data-ui="2"] .prompt{padding:1.6rem 1.1rem 1.8rem}
+}
+
+/* ---------- движение (только если разрешено системой и настройкой «Без анимации») ---------- */
+@keyframes ui2-card-in{from{opacity:0;transform:translateY(22px) scale(.965)}to{opacity:1;transform:none}}
+@keyframes ui2-rise{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+@keyframes ui2-slide-fwd{from{opacity:0;transform:translateX(34px)}to{opacity:1;transform:none}}
+@keyframes ui2-slide-back{from{opacity:0;transform:translateX(-34px)}to{opacity:1;transform:none}}
+@keyframes ui2-grow-y{from{transform:scaleY(0)}to{transform:none}}
+@keyframes ui2-grow-x{from{transform:scaleX(0)}to{transform:none}}
+@keyframes ui2-sheet{from{transform:translateY(100%)}to{transform:none}}
+@keyframes ui2-pop-in{from{opacity:0;transform:scale(.88)}to{opacity:1;transform:none}}
+@keyframes ui2-fade{from{opacity:0}to{opacity:1}}
+@keyframes ui2-shake{0%,100%{transform:none}20%{transform:translateX(-7px)}45%{transform:translateX(6px)}70%{transform:translateX(-3px)}}
+@keyframes ui2-pulse{0%{transform:scale(1)}40%{transform:scale(1.025)}100%{transform:none}}
+@media (prefers-reduced-motion:no-preference){
+  html[data-ui="2"]:not([data-motion="off"]) .answer{animation:none}
+  html[data-ui="2"]:not([data-motion="off"]) .card.fx-next{animation:ui2-card-in .55s var(--ease) backwards}
+  html[data-ui="2"]:not([data-motion="off"]) .answer.fx-reveal>*{animation:ui2-rise .55s var(--ease) backwards}
+  html[data-ui="2"]:not([data-motion="off"]) .answer.fx-reveal>:nth-child(2){animation-delay:.06s}
+  html[data-ui="2"]:not([data-motion="off"]) .answer.fx-reveal>:nth-child(3){animation-delay:.12s}
+  html[data-ui="2"]:not([data-motion="off"]) .answer.fx-reveal>:nth-child(4){animation-delay:.18s}
+  html[data-ui="2"]:not([data-motion="off"]) .answer.fx-reveal>:nth-child(n+5){animation-delay:.24s}
+  html[data-ui="2"]:not([data-motion="off"]) #view.t-fwd>*:not(#lres){animation:ui2-slide-fwd .42s var(--ease) backwards}
+  html[data-ui="2"]:not([data-motion="off"]) #view.t-back>*:not(#lres){animation:ui2-slide-back .42s var(--ease) backwards}
+  html[data-ui="2"]:not([data-motion="off"]) .fc .col i{animation:ui2-grow-y .8s var(--ease) backwards}
+  html[data-ui="2"]:not([data-motion="off"]) .fc .col:nth-child(2) i{animation-delay:.05s}
+  html[data-ui="2"]:not([data-motion="off"]) .fc .col:nth-child(3) i{animation-delay:.1s}
+  html[data-ui="2"]:not([data-motion="off"]) .fc .col:nth-child(4) i{animation-delay:.15s}
+  html[data-ui="2"]:not([data-motion="off"]) .fc .col:nth-child(5) i{animation-delay:.2s}
+  html[data-ui="2"]:not([data-motion="off"]) .fc .col:nth-child(6) i{animation-delay:.25s}
+  html[data-ui="2"]:not([data-motion="off"]) .fc .col:nth-child(7) i{animation-delay:.3s}
+  html[data-ui="2"]:not([data-motion="off"]) .dist .r .tr i{animation:ui2-grow-x .8s var(--ease) backwards}
+  html[data-ui="2"]:not([data-motion="off"]) #stage .empty{animation:ui2-pop-in .5s var(--spring) backwards}
+  html[data-ui="2"]:not([data-motion="off"]) .opt.ok{animation:ui2-pulse .45s var(--spring) backwards}
+  html[data-ui="2"]:not([data-motion="off"]) .opt.no{animation:ui2-shake .42s backwards}
+  html[data-ui="2"]:not([data-motion="off"]) .toast{animation:ui2-pop-in .4s var(--spring) backwards}
+  html[data-ui="2"]:not([data-motion="off"]) .dlg[open]{animation:ui2-sheet .5s var(--ease) backwards}
+  html[data-ui="2"]:not([data-motion="off"]) .dlg[open]::backdrop{animation:ui2-fade .3s backwards}
+}
+html[data-ui="2"][data-motion="off"] *{transition-duration:.01s!important}
+@media (prefers-reduced-motion:reduce){html[data-ui="2"] *{transition-duration:.01s!important}}

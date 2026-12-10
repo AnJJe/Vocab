@@ -44,6 +44,15 @@ export function lev(a, b) {
   return prev[n];
 }
 
+/** Сравнение версий вида MAJOR.DICT.PATCH: 1, 0 или -1; null, если строка не похожа на версию. */
+export function cmpVer(a, b) {
+  const p = (v) => { const m = /^(\d+)\.(\d+)\.(\d+)$/.exec(String(v || '').trim()); return m ? [+m[1], +m[2], +m[3]] : null; };
+  const x = p(a), y = p(b);
+  if (!x || !y) return null;
+  for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i] > y[i] ? 1 : -1;
+  return 0;
+}
+
 export function plural(n, one, few, many) {
   const m10 = n % 10, m100 = n % 100;
   if (m10 === 1 && m100 !== 11) return one;

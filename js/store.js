@@ -3,10 +3,15 @@
  * Прогресс карточки (по id = hash(k)) — массив:
  *   [0] ступень (0 = не выучена/забыта), [1] срок следующего повтора (мс),
  *   [2] число ответов, [3] время последнего ответа (мс),
- *   [4] 1 = отложена (не показывать), [5] число «провалов», [6] текущий интервал в днях.
+ *   [4] 1 = отложена (не показывать), [5] число «провалов», [6] текущий интервал в днях,
+ *   [7] время последнего изменения записи (мс; ставит touch(); нужно для синхронизации между устройствами —
+ *       у старых записей поля нет, тогда берётся [3]).
  * Первые четыре поля совместимы с первой версией (артефакт Claude).
- * Журнал: { 'YYYY-MM-DD': [новых, повторений, верных] }. */
+ * Удалённая карточка оставляет «надгробие» meta.tomb[id] = время удаления (см. js/merge.js).
+ * Журнал: { 'YYYY-MM-DD': [новых, повторений, верных] } — только этого устройства; журналы остальных устройств
+ * приходят с сервера в meta.otherLogs, читать общий журнал нужно через logAt() / logTotal(). */
 import { SCHEMA, defaults, sanitize } from './schema.js';
+import { mergeInto, pruneTomb } from './merge.js';
 
 const K_SET = 'vocab.settings.v2';
 const K_PROG = 'vocab.progress.v2';
@@ -46,12 +51,70 @@ export function setSetting(key, val) {
 }
 export function resetSettings() { state.settings = defaults(); write(K_SET, state.settings); emit('settings'); }
 
-export function saveProgress() { return write(K_PROG, state.progress); }
-export function saveLog() { return write(K_LOG, state.log); }
+/* Слушатели сохранений (для синхронизации). Сохранения, вызванные применением данных с сервера, слушателей не будят. */
+let savedFns = [];
+let applying = false;
+export function onSaved(fn) { savedFns.push(fn); }
+function notifySaved(what) { if (!applying) savedFns.forEach((fn) => { try { fn(what); } catch (e) { console.error(e); } }); }
+export function saveProgress() { const ok = write(K_PROG, state.progress); notifySaved('progress'); return ok; }
+export function saveLog() { const ok = write(K_LOG, state.log); notifySaved('log'); return ok; }
+
+/** Помечает запись изменённой сейчас (нужно для слияния между устройствами). */
+export function touch(rec) {
+  for (let i = rec.length; i < 7; i++) rec[i] = 0;
+  rec[7] = Date.now();
+  return rec;
+}
+/** Удаляет прогресс карточки и запоминает это (надгробие), чтобы удаление дошло до других устройств. */
+export function forgetCard(id) {
+  delete state.progress[id];
+  (state.meta.tomb || (state.meta.tomb = {}))[id] = Date.now();
+  write(K_META, state.meta);
+  saveProgress();
+}
+
+/** Общий журнал за день: этого устройства и остальных (по данным последней синхронизации). */
+export function logAt(key) {
+  const e = state.log[key];
+  const sum = e ? [e[0], e[1], e[2]] : [0, 0, 0];
+  const others = state.meta.otherLogs;
+  if (others) for (const lg of Object.values(others)) { const x = lg[key]; if (x) { sum[0] += x[0]; sum[1] += x[1]; sum[2] += x[2]; } }
+  return sum;
+}
+/** Всего ответов (новых + повторений) за всё время по всем устройствам. */
+export function logTotal() {
+  let n = 0;
+  for (const e of Object.values(state.log)) n += e[0] + e[1];
+  const others = state.meta.otherLogs;
+  if (others) for (const lg of Object.values(others)) for (const e of Object.values(lg)) n += e[0] + e[1];
+  return n;
+}
+
+/** Применяет ответ сервера синхронизации: сливает прогресс, запоминает журналы других устройств. Возвращает число изменённых карточек. */
+export function applyRemote(res, dev) {
+  applying = true;
+  let n = 0;
+  try {
+    if (res.stale) { state.progress = {}; state.meta.tomb = {}; }       // на другом устройстве прогресс сбросили
+    const a = { progress: state.progress, del: state.meta.tomb || (state.meta.tomb = {}) };
+    n = mergeInto(a, { progress: res.progress || {}, del: res.del || {} });
+    pruneTomb(a.del);
+    state.progress = a.progress; state.meta.tomb = a.del;
+    if (res.stale) state.log = (res.logs && res.logs[dev]) || {};
+    const others = {};
+    for (const [d, lg] of Object.entries(res.logs || {})) if (d !== dev) others[d] = lg;
+    state.meta.otherLogs = others;
+    write(K_META, state.meta); saveProgress(); saveLog();
+  } finally { applying = false; }
+  emit('remote');
+  return n;
+}
 export function setMeta(patch) { Object.assign(state.meta, patch); write(K_META, state.meta); }
 
 export function resetAllProgress() {
   state.progress = {}; state.log = {};
+  state.meta.tomb = {}; state.meta.otherLogs = {};
+  write(K_META, state.meta);
   saveProgress(); saveLog(); emit('progress');
 }
 
@@ -90,12 +153,10 @@ export function importData(text, replace) {
   else if (obj.p && looksLikeLegacyProgress(obj.p)) prog = obj.p;
   else throw new Error('Не нашёл в файле прогресс карточек.');
   if (replace) { state.progress = {}; state.log = {}; }
-  let n = 0;
-  for (const [id, v] of Object.entries(prog)) {
-    if (!Array.isArray(v) || typeof v[0] !== 'number') continue;
-    const cur = state.progress[id];
-    if (!cur || (v[3] || 0) > (cur[3] || 0)) { state.progress[id] = v; n++; }
-  }
+  const merged = { progress: state.progress, del: state.meta.tomb || (state.meta.tomb = {}) };
+  const n = mergeInto(merged, { progress: prog, del: {} });
+  state.progress = merged.progress;
+  write(K_META, state.meta);
   for (const [d, v] of Object.entries(log)) {
     const cur = state.log[d];
     if (!cur || (v[0] + v[1]) > (cur[0] + cur[1])) state.log[d] = v;

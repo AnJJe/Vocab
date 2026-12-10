@@ -1,0 +1,14 @@
+# Настройки для развёртывания командой wrangler (нужен только если вы не хотите пользоваться панелью Cloudflare).
+# Подробности: SYNC.md, раздел «Вариант Б: через командную строку».
+name = "vocab-sync"
+main = "index.js"
+compatibility_date = "2025-09-01"
+
+[[kv_namespaces]]
+binding = "SYNC"
+# Вставьте сюда id, который выведет команда: npx wrangler kv namespace create SYNC
+id = "ВСТАВЬТЕ_ID_ХРАНИЛИЩА"
+
+# Необязательно: ограничить доступ адресом вашего приложения (без слэша на конце).
+# [vars]
+# ALLOWED_ORIGIN = "https://ваш-логин.github.io"
