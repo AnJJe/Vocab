@@ -1,5 +1,5 @@
 /* «Новый вид» (ui2). Включается настройкой newLook; стили лежат в css/ui2.css и действуют только при html[data-ui="2"].
- * Здесь то, чего нельзя сделать одними стилями: сжимающаяся шапка при прокрутке, анимации смены раздела и карточки,
+ * Здесь то, чего нельзя сделать одними стилями: анимации смены раздела и карточки,
  * свайпы по карточке, закрытие листа жестом.
  *
  * Модуль не знает внутренностей app.js: он читает DOM (#view, #tabbar, #stage, кнопки с data-act) и сам «нажимает» на кнопки,
@@ -19,9 +19,9 @@ const metaOrig = new Map();
 /* ---------- включение / выключение ---------- */
 export function apply(flag) {
   on = !!flag;
-  if (on) root.setAttribute('data-ui', '2'); else { root.removeAttribute('data-ui'); root.classList.remove('ui2-scrolled'); }
+  if (on) root.setAttribute('data-ui', '2'); else root.removeAttribute('data-ui');
   themeColor();
-  if (on) { start(); sync(); onScroll(); }
+  if (on) { start(); sync(); }
 }
 export const isOn = () => on;
 
@@ -37,31 +37,20 @@ function themeColor() {
 function start() {
   if (started) return;
   started = true;
-  const nav = document.createElement('div');
-  nav.id = 'ui2-nav'; nav.setAttribute('aria-hidden', 'true'); nav.innerHTML = '<b></b>';
-  document.body.appendChild(nav);
-
   const mo = new MutationObserver(sync);
   const view = document.getElementById('view'), bar = document.getElementById('tabbar');
   if (view) mo.observe(view, { childList: true, subtree: true });
   if (bar) mo.observe(bar, { childList: true, subtree: true, attributes: true, attributeFilter: ['aria-selected'] });
 
-  window.addEventListener('scroll', onScroll, { passive: true });
   document.addEventListener('click', onSwallow, true);
   document.addEventListener('click', onClick, true);
+  document.addEventListener('click', onRowClick, true);
+  document.addEventListener('click', onSummaryClick, true);
   document.addEventListener('pointerdown', onDown);
   window.addEventListener('pointermove', onMove, { passive: true });
   window.addEventListener('pointerup', onUp);
   window.addEventListener('pointercancel', onUp);
   setupSheet();
-}
-
-/* ---------- шапка: компактный заголовок появляется при прокрутке ---------- */
-let scrollTick = false;
-function onScroll() {
-  if (scrollTick) return;
-  scrollTick = true;
-  requestAnimationFrame(() => { scrollTick = false; root.classList.toggle('ui2-scrolled', on && window.scrollY > 40); });
 }
 
 /* ---------- анимации смены раздела и карточки (по изменениям DOM) ---------- */
@@ -100,6 +89,89 @@ function cardFx(cardSel) {
     else if (rev && !lastRevealed) card.querySelector('.answer').classList.add('fx-reveal');
   }
   lastKey = key; lastRevealed = rev;
+}
+
+/* ---------- плавное раскрытие: блоки <details> и строки списка ----------
+ * Анимируется только высота (и прозрачность содержимого), без размытия и теней; без движения (настройка или система) всё раскрывается сразу. */
+const EASE = 'cubic-bezier(.32,.72,0,1)';
+const runs = new WeakMap();   // details -> { a, kids, closing }
+
+function heightWith(d, open) {   // высота блока в открытом/закрытом виде, не показывая это на экране
+  const was = d.open;
+  d.open = open;
+  const h = d.getBoundingClientRect().height;
+  d.open = was;
+  return h;
+}
+function onSummaryClick(e) {
+  if (!on || !motionOK()) return;
+  const sm = e.target.closest && e.target.closest('summary');
+  const d = sm && sm.parentElement;
+  if (!d || d.tagName !== 'DETAILS' || d.firstElementChild !== sm || !d.closest('#view')) return;
+  e.preventDefault();                      // open переключаем сами, когда анимация готова
+  const prev = runs.get(d);
+  const from = d.getBoundingClientRect().height;
+  if (prev) { prev.a.cancel(); prev.kids.forEach((k) => k.cancel()); }
+  const opening = prev ? prev.closing : !d.open;
+  d.style.overflow = 'hidden';
+  if (opening) d.open = true;
+  d.classList.toggle('ui2-closing', !opening);   // чтобы стрелка поворачивалась сразу, а не в конце
+  const to = opening ? d.getBoundingClientRect().height : heightWith(d, false);
+  const a = d.animate([{ height: from + 'px' }, { height: to + 'px' }], { duration: opening ? 340 : 260, easing: EASE, fill: 'forwards' });
+  const kids = [...d.children].filter((c) => c !== sm).map((c) =>
+    c.animate(opening ? [{ opacity: 0 }, { opacity: 1 }] : [{ opacity: 1 }, { opacity: 0 }],
+      { duration: opening ? 280 : 160, delay: opening ? 60 : 0, easing: 'ease-out', fill: 'both' }));
+  const st = { a, kids, closing: !opening };
+  runs.set(d, st);
+  a.onfinish = () => {
+    if (runs.get(d) !== st) return;
+    runs.delete(d);
+    if (!opening) d.open = false;
+    d.classList.remove('ui2-closing');
+    d.style.overflow = '';
+    a.cancel(); kids.forEach((k) => k.cancel());
+  };
+}
+
+/* Список перерисовывается целиком, поэтому раскрытие строки анимируем вокруг щелчка: при закрытии сначала сворачиваем и только потом
+ * отдаём щелчок приложению, при открытии играем анимацию на уже перерисованной строке. */
+let rowBypass = false, rowOpenId = null;
+function boxFrames(el, full) {
+  const cs = getComputedStyle(el), h = el.getBoundingClientRect().height + 'px';
+  const open = { height: h, paddingTop: cs.paddingTop, paddingBottom: cs.paddingBottom, borderTopWidth: cs.borderTopWidth, opacity: 1 };
+  const shut = { height: '0px', paddingTop: '0px', paddingBottom: '0px', borderTopWidth: '0px', opacity: 0 };
+  return full ? [shut, open] : [open, shut];
+}
+function onRowClick(e) {
+  if (!on || rowBypass) return;
+  const b = e.target.closest && e.target.closest('#lres .lhead');
+  if (!b) return;
+  if (b._closing) { e.stopPropagation(); e.preventDefault(); return; }
+  if (!motionOK()) return;
+  const det = b.parentElement.querySelector('.ldetail');
+  if (b.getAttribute('aria-expanded') === 'true' && det) {
+    e.stopPropagation(); e.preventDefault();
+    b._closing = true;
+    b.setAttribute('aria-expanded', 'false');               // стрелка поворачивается сразу
+    det.style.overflow = 'hidden';
+    const a = det.animate(boxFrames(det, false), { duration: 240, easing: EASE, fill: 'forwards' });
+    a.onfinish = () => { rowBypass = true; try { b.click(); } finally { rowBypass = false; } };
+  } else {
+    rowOpenId = b.dataset.arg;
+    requestAnimationFrame(playRowOpen);
+  }
+}
+function playRowOpen() {
+  const id = rowOpenId;
+  rowOpenId = null;
+  if (id == null) return;
+  const b = document.querySelector('#lres .lhead[data-arg="' + CSS.escape(id) + '"]');
+  const det = b && b.parentElement.querySelector('.ldetail');
+  if (!det) return;
+  b.classList.add('ui2-opening');                           // стрелка: поворот (см. css)
+  det.style.overflow = 'hidden';
+  const a = det.animate(boxFrames(det, true), { duration: 320, easing: EASE });
+  a.onfinish = a.oncancel = () => { det.style.overflow = ''; };
 }
 
 /* ---------- касание лицевой стороны открывает ответ ---------- */

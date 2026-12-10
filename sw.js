@@ -7,7 +7,7 @@
  * ВЕРСИЯ вида MAJOR.DICT.PATCH: первая цифра — крупное обновление функционала, вторая — обновление словаря
  * (поднимает tools/add_cards.py), третья — мелкие правки кода. Менять VERSION и js/version.js всегда вместе.
  */
-const VERSION = '3.0.0';
+const VERSION = '3.0.1';
 const CACHE = 'vocab-' + VERSION;
 const SHELL = [
   './', 'index.html', 'manifest.webmanifest',

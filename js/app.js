@@ -312,7 +312,7 @@ function ctlHTML() {
   let h = '<div class="ctl"><div class="seg" role="group" aria-label="Направление">' +
     [['en', 'EN→RU'], ['ru', 'RU→EN'], ['mixed', 'Микс']].map(([v, l]) => '<button data-act="dir" data-arg="' + v + '" aria-pressed="' + (d === v) + '">' + l + '</button>').join('') + '</div>';
   h += '<select id="mode" aria-label="Что показывать">' + [['smart', 'Повторение и новые'], ['new', 'Только новые'], ['learning', 'Всё, что учу'], ['all', 'Все подряд']].map(([v, l]) => '<option value="' + v + '"' + (U.mode === v ? ' selected' : '') + '>' + l + '</option>').join('') + '</select>';
-  if (META.batches.length > 1) h += '<select id="batch" aria-label="Партия"><option value="all">Все партии</option>' + META.batches.map((b) => '<option value="' + b.n + '"' + (String(U.batch) === String(b.n) ? ' selected' : '') + '>Партия ' + b.n + ' · ' + esc(b.date) + '</option>').join('') + '</select>';
+  if (META.batches.length > 1) h += '<select id="batch" aria-label="Партия"><option value="all">Все партии</option>' + META.batches.map((b) => '<option value="' + b.n + '"' + (String(U.batch) === String(b.n) ? ' selected' : '') + '>Партия ' + b.n + (ui2.isOn() ? '' : ' · ' + esc(b.date)) + '</option>').join('') + '</select>';
   return h + '</div>';
 }
 function stageHTML() {
@@ -488,18 +488,20 @@ function cardMeta(c) {
 function listRows() {
   const r = listCards();
   if (!r.length) return '<div class="empty"><p>Ничего не найдено.</p></div>';
-  return '<p class="sub" style="margin:0 .15rem .5rem">Найдено: ' + r.length + '</p><div class="list">' + r.map((c) => {
-    const open = !!U.list.open[c.id], st = srs.statusOf(c);
-    let h = '<div class="lrow"><button class="lhead" data-act="row" data-arg="' + c.id + '" aria-expanded="' + open + '"><span class="dot ' + st + '" title="' + STATUS_RU[st] + '"></span><span class="w">' + esc(c.w) + '</span><span class="t">' + esc(c.t) + '</span></button>';
-    if (open) {
-      h += '<div class="ldetail"><div class="ans-w"><span class="chip">' + esc(posRu(c.p) || '—') + '</span><span class="chip">' + STATUS_RU[st] + '</span><span class="chip">партия ' + c.b + '</span>' + speakBtn(c.w) + '</div>' + (c.ipa && get('showIpa') !== 'off' ? '<p class="ipa left">/' + esc(c.ipa) + '/</p>' : '');
-      h += detail(c, 'en', { full: true }) + '<p class="meta">' + esc(cardMeta(c)) + '</p><div class="miniacts">' +
-        (st === 'suspended' ? '<button class="ghost" data-act="ca" data-arg="unsuspend:' + c.id + '">Вернуть в обучение</button>' : '<button class="ghost" data-act="ca" data-arg="suspend:' + c.id + '">Отложить</button>') +
-        '<button class="ghost" data-act="ca" data-arg="known:' + c.id + '">Считать выученной</button>' +
-        (state.progress[c.id] ? '<button class="ghost danger" data-act="ca" data-arg="reset:' + c.id + '">Сбросить прогресс</button>' : '') + '</div></div>';
-    }
-    return h + '</div>';
-  }).join('') + '</div>';
+  return '<p class="sub" style="margin:0 .15rem .5rem">Найдено: ' + r.length + '</p><div class="list">' + r.map((c) => rowHTML(c)).join('') + '</div>';
+}
+/** Одна строка списка. Раскрытие строки перерисовывает только её, а не весь список. */
+function rowHTML(c) {
+  const open = !!U.list.open[c.id], st = srs.statusOf(c);
+  let h = '<div class="lrow"><button class="lhead" data-act="row" data-arg="' + c.id + '" aria-expanded="' + open + '"><span class="dot ' + st + '" title="' + STATUS_RU[st] + '"></span><span class="w">' + esc(c.w) + '</span><span class="t">' + esc(c.t) + '</span></button>';
+  if (open) {
+    h += '<div class="ldetail"><div class="ans-w"><span class="chip">' + esc(posRu(c.p) || '—') + '</span><span class="chip">' + STATUS_RU[st] + '</span><span class="chip">партия ' + c.b + '</span>' + speakBtn(c.w) + '</div>' + (c.ipa && get('showIpa') !== 'off' ? '<p class="ipa left">/' + esc(c.ipa) + '/</p>' : '');
+    h += detail(c, 'en', { full: true }) + '<p class="meta">' + esc(cardMeta(c)) + '</p><div class="miniacts">' +
+      (st === 'suspended' ? '<button class="ghost" data-act="ca" data-arg="unsuspend:' + c.id + '">Вернуть в обучение</button>' : '<button class="ghost" data-act="ca" data-arg="suspend:' + c.id + '">Отложить</button>') +
+      '<button class="ghost" data-act="ca" data-arg="known:' + c.id + '">Считать выученной</button>' +
+      (state.progress[c.id] ? '<button class="ghost danger" data-act="ca" data-arg="reset:' + c.id + '">Сбросить прогресс</button>' : '') + '</div></div>';
+  }
+  return h + '</div>';
 }
 function listHTML() {
   const L = U.list;
@@ -823,7 +825,11 @@ const ACT = {
   qpick: (a) => qPick(+a),
   qnext: () => qNext(),
   tocards: () => { U.quiz = null; setTab('learn'); },
-  row: (a) => { U.list.open[a] = !U.list.open[a]; $('#lres').innerHTML = listRows(); },
+  row: (a, el) => {
+    U.list.open[a] = !U.list.open[a];
+    const lr = el && el.closest('.lrow');
+    if (lr && BY[a]) lr.outerHTML = rowHTML(BY[a]); else $('#lres').innerHTML = listRows();
+  },
   ca: (a) => cardAction(a),
   export: () => exportDialog(),
   import: () => importDialog(),
