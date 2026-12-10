@@ -194,6 +194,8 @@ html[data-ui="2"] .dot{width:10px;height:10px}
 
 /* ---------- итоги ---------- */
 html[data-ui="2"] .panel{border:0;border-radius:var(--r-box);box-shadow:var(--shadow-1);padding:1.1rem}
+html[data-ui="2"] .panel+.panel{margin-top:.7rem}
+html[data-ui="2"] .panel+.foot{margin-top:1rem}
 html[data-ui="2"] .kpi{border-radius:16px;background:var(--soft)}
 html[data-ui="2"] .kpi b{font-family:var(--ui-rounded);font-weight:700;letter-spacing:-.02em}
 html[data-ui="2"] .fc .col i{border-radius:9px 9px 4px 4px;background:linear-gradient(to top,var(--accent),color-mix(in srgb,var(--accent) 50%,transparent));opacity:1;transform-origin:bottom}
