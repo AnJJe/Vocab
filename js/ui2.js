@@ -259,20 +259,24 @@ function setupSheet() {
   });
   let s = null;
   const narrow = window.matchMedia('(max-width:699px)');
+  // touchmove с preventDefault вешаем только на время жеста за «ручку»: постоянный непассивный обработчик
+  // заставлял бы браузер ждать JS при каждой прокрутке содержимого листа
+  const move = (e) => {
+    if (!s) return;
+    s.dy = Math.max(0, e.touches[0].clientY - s.y);
+    d.style.transform = 'translateY(' + s.dy + 'px)';
+    if (e.cancelable) e.preventDefault();
+  };
   d.addEventListener('touchstart', (e) => {
     if (!on || !narrow.matches || e.touches.length !== 1) return;
     const r = d.getBoundingClientRect(), t = e.touches[0];
     if (t.clientY - r.top > 44) return;
     s = { y: t.clientY, dy: 0 };
     d.style.transition = 'none';
+    d.addEventListener('touchmove', move, { passive: false });
   }, { passive: true });
-  d.addEventListener('touchmove', (e) => {
-    if (!s) return;
-    s.dy = Math.max(0, e.touches[0].clientY - s.y);
-    d.style.transform = 'translateY(' + s.dy + 'px)';
-    if (e.cancelable) e.preventDefault();
-  }, { passive: false });
   const end = () => {
+    d.removeEventListener('touchmove', move, { passive: false });
     if (!s) return;
     const dy = s.dy; s = null;
     if (dy > 90) {

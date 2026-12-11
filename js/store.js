@@ -21,7 +21,7 @@ const K_META = 'vocab.meta.v2';
 export const state = { settings: defaults(), progress: {}, log: {}, meta: {} };
 let listeners = [];
 export function onChange(fn) { listeners.push(fn); }
-function emit(what) { listeners.forEach((fn) => { try { fn(what); } catch (e) { console.error(e); } }); }
+function emit(what, info) { listeners.forEach((fn) => { try { fn(what, info); } catch (e) { console.error(e); } }); }
 
 function read(key, fallback) {
   try { const v = JSON.parse(localStorage.getItem(key)); return v == null ? fallback : v; } catch (e) { return fallback; }
@@ -93,7 +93,7 @@ export function logTotal() {
 /** Применяет ответ сервера синхронизации: сливает прогресс, запоминает журналы других устройств. Возвращает число изменённых карточек. */
 export function applyRemote(res, dev) {
   applying = true;
-  let n = 0;
+  let n = 0, logsChanged = false;
   try {
     if (res.stale) { state.progress = {}; state.meta.tomb = {}; }       // на другом устройстве прогресс сбросили
     const a = { progress: state.progress, del: state.meta.tomb || (state.meta.tomb = {}) };
@@ -103,10 +103,12 @@ export function applyRemote(res, dev) {
     if (res.stale) state.log = (res.logs && res.logs[dev]) || {};
     const others = {};
     for (const [d, lg] of Object.entries(res.logs || {})) if (d !== dev) others[d] = lg;
+    logsChanged = !!res.stale || JSON.stringify(others) !== JSON.stringify(state.meta.otherLogs || {});
     state.meta.otherLogs = others;
     write(K_META, state.meta); saveProgress(); saveLog();
   } finally { applying = false; }
-  emit('remote');
+  // changed — сколько карточек изменилось, logs — изменились ли журналы других устройств (для «Итогов»)
+  emit('remote', { changed: n + (res.stale ? 1 : 0), logs: logsChanged });
   return n;
 }
 export function setMeta(patch) { Object.assign(state.meta, patch); write(K_META, state.meta); }

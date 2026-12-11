@@ -65,7 +65,7 @@ html[data-ui="2"] .stat{border:0;border-radius:var(--r-box);padding:.75rem .95re
 html[data-ui="2"] .stat b{font:700 1.85rem/1.05 var(--ui-rounded);letter-spacing:-.02em}
 html[data-ui="2"] .stat span{font-weight:500}
 html[data-ui="2"] .bar{height:8px;border-radius:4px;background:var(--soft)}
-html[data-ui="2"] .bar i{border-radius:4px}
+html[data-ui="2"] .bar i{border-radius:4px;transition:width .5s var(--ease)}
 
 /* ---------- плавающая панель разделов со «стеклом» и скользящим выделением ---------- */
 html[data-ui="2"] .tabbar{background:none;-webkit-backdrop-filter:none;backdrop-filter:none;border:0;pointer-events:none;padding:0 max(.75rem,env(safe-area-inset-right)) calc(env(safe-area-inset-bottom) + .55rem) max(.75rem,env(safe-area-inset-left))}
@@ -181,8 +181,9 @@ html[data-ui="2"] .opt.no{background:color-mix(in srgb,var(--bad) 20%,var(--surf
 
 /* ---------- список: сгруппированный блок, как в «Настройках» iOS ---------- */
 html[data-ui="2"] .list{gap:0;background:var(--surface);border-radius:var(--r-box);box-shadow:var(--shadow-1);overflow:clip}
-html[data-ui="2"] .lrow{background:none;border:0;border-radius:0;border-top:.5px solid var(--line)}
-html[data-ui="2"] .lrow:first-child{border-top:0}
+html[data-ui="2"] .lrow{background:none;border:0;border-radius:0}
+/* разделитель у всех видимых строк, кроме первой видимой (поиск скрывает строки атрибутом hidden) */
+html[data-ui="2"] .lrow:not([hidden])~.lrow{border-top:.5px solid var(--line)}
 html[data-ui="2"] .lrow{content-visibility:auto;contain-intrinsic-size:auto 3.3rem}
 html[data-ui="2"] .lhead{padding:.85rem 1rem;transition:background-color .2s}
 html[data-ui="2"] button.lhead:active:not(:disabled){background:var(--soft);transform:none}
@@ -234,10 +235,11 @@ html[data-ui="2"] details.grp[data-grp="about"]>summary::before{background-color
 /* ---------- баннеры, уведомления, листы ---------- */
 html[data-ui="2"] .banner{border:0;border-radius:18px;box-shadow:var(--shadow-1);background:color-mix(in srgb,var(--accent) 9%,var(--surface))}
 html[data-ui="2"] .banner.warn{background:color-mix(in srgb,var(--warn) 12%,var(--surface))}
-html[data-ui="2"] .toast{border-radius:999px;padding:.7rem 1.2rem;background:color-mix(in srgb,var(--ink) 90%,transparent);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);font-weight:500}
+/* без backdrop-filter: размытие допускается только у нижней панели (см. AGENTS.md); центр тоста задан без transform (app.css), поэтому анимация масштаба его не сдвигает */
+html[data-ui="2"] .toast{border-radius:999px;padding:.7rem 1.2rem;background:var(--ink);font-weight:500}
 html[data-ui="2"] .dlg{margin:auto auto 0;width:min(100%,34rem);max-width:100%;max-height:90vh;border:0;border-radius:30px 30px 0 0;padding:.6rem 1.25rem calc(1.25rem + env(safe-area-inset-bottom));box-shadow:0 -20px 60px -20px rgba(0,0,0,.45);background:var(--surface)}
 html[data-ui="2"] .dlg::before{content:"";display:block;width:40px;height:5px;margin:.15rem auto .9rem;border-radius:3px;background:color-mix(in srgb,var(--muted) 45%,transparent)}
-html[data-ui="2"] .dlg::backdrop{background:rgba(0,0,0,.38);-webkit-backdrop-filter:blur(3px);backdrop-filter:blur(3px)}
+html[data-ui="2"] .dlg::backdrop{background:rgba(0,0,0,.42)}
 html[data-ui="2"] .dlg .btnrow{display:flex;flex-direction:column-reverse;gap:.5rem;justify-content:stretch}
 html[data-ui="2"] .dlg .btnrow button{width:100%;padding:.9rem 1rem;border-radius:16px;font-size:1rem}
 html[data-ui="2"] .dlg label.chk{padding:.2rem 0}
@@ -299,5 +301,7 @@ html[data-ui="2"] .dlg label.chk{padding:.2rem 0}
   html[data-ui="2"]:not([data-motion="off"]) .dlg[open]{animation:ui2-sheet .5s var(--ease) backwards}
   html[data-ui="2"]:not([data-motion="off"]) .dlg[open]::backdrop{animation:ui2-fade .3s backwards}
 }
+/* перерисовка из-за синхронизации (класс ставит app.js): графики не «вырастают» заново */
+html[data-ui="2"] #view.quiet *{animation:none}
 html[data-ui="2"][data-motion="off"] *{transition-duration:.01s!important}
 @media (prefers-reduced-motion:reduce){html[data-ui="2"] *{transition-duration:.01s!important}}

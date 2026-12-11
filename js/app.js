@@ -39,7 +39,8 @@ let VOICES = [];
 function loadVoices() {
   try { VOICES = (window.speechSynthesis.getVoices() || []).filter((v) => /^en/i.test(v.lang)); } catch (e) { VOICES = []; }
 }
-try { loadVoices(); window.speechSynthesis.addEventListener('voiceschanged', () => { loadVoices(); if (U.tab === 'settings') renderView(true); }); } catch (e) { /* нет озвучки */ }
+// список голосов приходит не сразу: обновляем только выпадающий список, а не весь раздел (иначе сбиваются фокус и раскрытые блоки)
+try { loadVoices(); window.speechSynthesis.addEventListener('voiceschanged', () => { loadVoices(); const el = $('#set-voiceURI'), def = SCHEMA.find((d) => d.key === 'voiceURI'); if (el && def && el !== document.activeElement) el.outerHTML = controlHTML(def); }); } catch (e) { /* нет озвучки */ }
 function pickVoice() {
   const uri = get('voiceURI');
   if (uri) { const v = VOICES.find((x) => x.voiceURI === uri); if (v) return v; }
@@ -152,12 +153,24 @@ function renderTop() {
   }
   const t = Math.max(1, DECK.length - s);
   const last = META.batches[META.batches.length - 1];
-  let h = '<div class="brand"><h1>Словарь английского</h1><p class="sub">' + DECK.length + ' ' + plural(DECK.length, 'карточка', 'карточки', 'карточек') + (last ? ' · обновлено ' + esc(last.date) : '') + '</p></div>';
+  const top = $('#top');
+  // после ответа меняются только числа и полоса: обновляем их на месте (полоса в новом виде плавно меняет ширину)
+  const shape = DECK.length + '|' + (last ? last.date : '') + '|' + get('showStats');
+  if (top.dataset.shape === shape) {
+    if (get('showStats')) {
+      [n, l, m].forEach((v, i) => { const b = top.querySelectorAll('.stat b')[i]; if (b && b.textContent !== String(v)) b.textContent = v; });
+      const setW = (sel, v) => { const el = top.querySelector(sel), w = (v / t * 100) + '%'; if (el && el.style.width !== w) el.style.width = w; };
+      setW('.b-done', m); setW('.b-learn', l);
+    }
+    return;
+  }
+  top.dataset.shape = shape;
+  let h ='<div class="brand"><h1>Словарь английского</h1><p class="sub">' + DECK.length + ' ' + plural(DECK.length, 'карточка', 'карточки', 'карточек') + (last ? ' · обновлено ' + esc(last.date) : '') + '</p></div>';
   if (get('showStats')) {
     h += '<div class="stats"><div class="stat s-new"><b>' + n + '</b><span>новые</span></div><div class="stat s-learn"><b>' + l + '</b><span>учу</span></div><div class="stat s-done"><b>' + m + '</b><span>выучено</span></div></div>';
     h += '<div class="bar" aria-hidden="true"><i class="b-done" style="width:' + (m / t * 100) + '%"></i><i class="b-learn" style="width:' + (l / t * 100) + '%"></i></div>';
   }
-  $('#top').innerHTML = h;
+  top.innerHTML = h;
 }
 function isIOS() { return /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1); }
 function isStandalone() { return !!navigator.standalone || window.matchMedia('(display-mode: standalone)').matches; }
@@ -174,7 +187,8 @@ function renderBanners() {
   if (isIOS() && !isStandalone() && !state.meta.hideInstall) {
     h += '<div class="banner"><span class="txt">Чтобы установить: «Поделиться» → «На экран Домой».</span><button class="ghost" data-act="hideinstall">Скрыть</button></div>';
   }
-  $('#banners').innerHTML = h;
+  const el = $('#banners');
+  if (el._h !== h) { el._h = h; el.innerHTML = h; }   // после каждого ответа баннеры обычно те же: DOM не трогаем
 }
 function renderTabbar() {
   const due = srs.summary(DECK, 'all').due;
@@ -463,14 +477,20 @@ function qNext() {
 }
 
 /* ====================== СПИСОК ====================== */
+/** Текст карточки для поиска (считается один раз). */
+function hayOf(c) {
+  if (c._hay == null) c._hay = [c.w, c.o || '', c.t, c.ot || ''].concat((c.m || []).map((x) => (x.w || '') + ' ' + x.t), (c.f || []).map((x) => x.w + ' ' + x.t), (c.e || []).map((x) => x[0])).join(' ').toLowerCase();
+  return c._hay;
+}
+const listQuery = () => U.list.q.trim().toLowerCase();
+const matchQ = (c, q) => !q || hayOf(c).indexOf(q) >= 0;
+/** Карточки списка с учётом партии, статуса и порядка. Поиск не фильтрует: несовпавшие строки скрываются (атрибут hidden). */
 function listCards() {
-  const L = U.list, q = L.q.trim().toLowerCase();
+  const L = U.list;
   const r = DECK.filter((c) => {
     if (!srs.inBatch(c, U.batch)) return false;
     if (L.status !== 'all' && srs.statusOf(c) !== L.status) return false;
-    if (!q) return true;
-    const hay = [c.w, c.o || '', c.t, c.ot || ''].concat((c.m || []).map((x) => (x.w || '') + ' ' + x.t), (c.f || []).map((x) => x.w + ' ' + x.t), (c.e || []).map((x) => x[0])).join(' ').toLowerCase();
-    return hay.indexOf(q) >= 0;
+    return true;
   });
   if (L.sort === 'alpha') r.sort((a, b) => a.w.localeCompare(b.w));
   else if (L.sort === 'due') r.sort((a, b) => ((state.progress[a.id] || [0, 9e15])[1]) - ((state.progress[b.id] || [0, 9e15])[1]));
@@ -485,15 +505,36 @@ function cardMeta(c) {
   if (p[5]) parts.push('забыта раз: ' + p[5]);
   return parts.join(' · ');
 }
+/* Список строится целиком только при смене статуса, порядка, партии или данных. Ввод в поиске лишь скрывает и показывает
+ * готовые строки (filterList): пересоздавать сотни строк на каждую букву заметно медленно на телефоне. */
 function listRows() {
-  const r = listCards();
+  const r = listCards(), q = listQuery();
   if (!r.length) return '<div class="empty"><p>Ничего не найдено.</p></div>';
-  return '<p class="sub" style="margin:0 .15rem .5rem">Найдено: ' + r.length + '</p><div class="list">' + r.map((c) => rowHTML(c)).join('') + '</div>';
+  let n = 0;
+  const rows = r.map((c) => { const ok = matchQ(c, q); if (ok) n++; return rowHTML(c, !ok); }).join('');
+  return '<p class="sub" id="lcount" style="margin:0 .15rem .5rem">Найдено: ' + n + '</p><div class="empty" id="lnone"' + (n ? ' hidden' : '') + '><p>Ничего не найдено.</p></div><div class="list"' + (n ? '' : ' hidden') + '>' + rows + '</div>';
+}
+let qTimer = 0;
+function filterList() {
+  const box = $('#lres');
+  if (!box) return;                                    // успели уйти из «Списка»
+  const list = $('.list', box);
+  if (!list) { box.innerHTML = listRows(); return; }
+  const q = listQuery();
+  let n = 0;
+  for (const row of list.children) {
+    const c = BY[row.dataset.id], ok = !!c && matchQ(c, q);
+    if (row.hidden === ok) row.hidden = !ok;
+    if (ok) n++;
+  }
+  $('#lcount').textContent = 'Найдено: ' + n;
+  $('#lnone').hidden = n > 0;
+  list.hidden = n === 0;
 }
 /** Одна строка списка. Раскрытие строки перерисовывает только её, а не весь список. */
-function rowHTML(c) {
+function rowHTML(c, hidden) {
   const open = !!U.list.open[c.id], st = srs.statusOf(c);
-  let h = '<div class="lrow"><button class="lhead" data-act="row" data-arg="' + c.id + '" aria-expanded="' + open + '"><span class="dot ' + st + '" title="' + STATUS_RU[st] + '"></span><span class="w">' + esc(c.w) + '</span><span class="t">' + esc(c.t) + '</span></button>';
+  let h = '<div class="lrow" data-id="' + c.id + '"' + (hidden ? ' hidden' : '') + '><button class="lhead" data-act="row" data-arg="' + c.id + '" aria-expanded="' + open + '"><span class="dot ' + st + '" title="' + STATUS_RU[st] + '"></span><span class="w">' + esc(c.w) + '</span><span class="t">' + esc(c.t) + '</span></button>';
   if (open) {
     h += '<div class="ldetail"><div class="ans-w"><span class="chip">' + esc(posRu(c.p) || '—') + '</span><span class="chip">' + STATUS_RU[st] + '</span><span class="chip">партия ' + c.b + '</span>' + speakBtn(c.w) + '</div>' + (c.ipa && get('showIpa') !== 'off' ? '<p class="ipa left">/' + esc(c.ipa) + '/</p>' : '');
     h += detail(c, 'en', { full: true }) + '<p class="meta">' + esc(cardMeta(c)) + '</p><div class="miniacts">' +
@@ -595,15 +636,27 @@ function onSettingChange(el) {
     if (e) { e.hidden = false; e.textContent = 'Введите положительные числа через запятую, например: 1, 3, 7, 14.'; }
     return;
   }
+  const shownBefore = visibleSettings();
   setSetting(key, val);
   if (key === 'syncAuto' && val && sync.isOn()) sync.syncNow('auto');
   if (key === 'speechRate') speak('Hello, this is a test.');
   applyLook();
-  U.dirtyQueue = true;
+  if (QUEUE_KEYS.has(key)) U.dirtyQueue = true;   // остальные настройки не сбрасывают начатую сессию
   if (key === 'quizOptions' || key === 'quizLength' || key === 'quizSource' || key === 'quizSamePos') U.quiz = null;
-  if (def.type === 'number' || def.type === 'text' || key === 'easyButton' || key === 'newLook' || def.showIf) { const y = window.scrollY; renderView(true); window.scrollTo(0, y); }
+  if (def.type === 'number' || def.type === 'text') {
+    // Значение могло быть исправлено (границы): показываем его прямо в поле. Раздел целиком не перерисовываем:
+    // на телефоне change приходит, когда уже нажато следующее поле, и перерисовка закрыла бы клавиатуру.
+    const v = String(get(key));
+    if (el.value !== v) el.value = v;
+    const e = $('#set-' + key + '-e'); if (e) e.hidden = true;
+  }
+  if (key === 'newLook' || visibleSettings() !== shownBefore) { const y = window.scrollY; renderView(true); window.scrollTo(0, y); }
   refreshChrome();
 }
+/** Настройки, от которых зависит очередь «Карточек». */
+const QUEUE_KEYS = new Set(['newPerDay', 'reviewsPerDay', 'learnAhead', 'newOrder', 'mixNew', 'reviewOrder', 'masteredBox', 'dayStart']);
+/** Какие настройки сейчас видны (showIf): если набор изменился, раздел нужно перерисовать. */
+function visibleSettings() { return SCHEMA.filter((d) => !d.showIf || d.showIf(state.settings)).map((d) => d.key).join(','); }
 
 /* ====================== синхронизация ====================== */
 const fmtDT = (ts) => new Date(ts).toLocaleString('ru-RU', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
@@ -621,11 +674,20 @@ function syncBoxHTML() {
     '<div class="btnrow"><button class="ghost" data-act="syncoff">Отключить это устройство</button><button class="ghost danger" data-act="syncforget">Удалить данные на сервере</button></div></div>';
 }
 function renderSyncBox() { const el = $('#syncbox'); if (el) el.outerHTML = syncBoxHTML(); }
-/** Что обновить после того, как с сервера пришли данные. Открытую карточку не трогаем. */
-function afterSync() {
-  U.dirtyQueue = true;
+/** Что обновить после того, как с сервера пришли данные. Открытую карточку не трогаем.
+ *  info (из store.applyRemote): { changed — число изменённых карточек, logs — изменились ли журналы других устройств };
+ *  без info (подключение, отключение) считаем, что изменилось всё.
+ *  Очередь пересобирается только при реальных изменениях: иначе каждая автосинхронизация сбрасывала бы сессию
+ *  (счётчик разобранных карточек, «Отменить ответ»). */
+function afterSync(info) {
+  const changed = !info || info.changed > 0, logs = !info || info.logs;
+  if (changed) U.dirtyQueue = true;
   refreshChrome(); renderSyncBox();
-  if (U.tab === 'stats' || U.tab === 'list') renderView(true);
+  if (U.tab === 'list' && changed) {
+    const r = $('#lres'); if (r) r.innerHTML = listRows();   // только результаты: поле поиска не пересоздаём, иначе на телефоне закроется клавиатура
+  } else if (U.tab === 'stats' && (changed || logs)) {
+    renderView(true); $('#view').classList.add('quiet');     // без повторной анимации графиков
+  }
 }
 function dlgButtons(d, handler) {
   d.onclick = (e) => { const b = e.target.closest('[data-dlg]'); if (b) handler(b, b.dataset.dlg); };
@@ -717,13 +779,18 @@ const VER_RE = /APP_VERSION\s*=\s*['"](\d+\.\d+\.\d+)['"]/;
 const SRC_RU = { auto: 'авто', manual: 'вручную', sw: 'смена воркера' };
 const RES_RU = { same: 'без изменений', newer: 'есть обновление', older: 'сервер отдал более старую версию', error: 'нет связи' };
 
+/* Число карточек берём из data/meta.json (сумма count по партиям, ~1 КБ), а не скачиваем всю колоду (~600 КБ).
+ * Параметр probe: service worker пропускает такие запросы мимо кэша. */
 async function probeServer() {
-  const [txt, deck] = await Promise.all([
-    fetch('js/version.js', { cache: 'no-cache' }).then((r) => { if (!r.ok) throw new Error('version.js: ' + r.status); return r.text(); }),
-    fetchJSON('data/deck.json')
+  const [txt, meta] = await Promise.all([
+    fetch('js/version.js?probe=1', { cache: 'no-cache' }).then((r) => { if (!r.ok) throw new Error('version.js: ' + r.status); return r.text(); }),
+    fetchJSON('data/meta.json?probe=1')
   ]);
   const m = VER_RE.exec(txt);
-  return { ver: m ? m[1] : null, len: Array.isArray(deck) ? deck.length : 0 };
+  const bs = (meta && meta.batches) || [];
+  let len = bs.reduce((s, b) => s + (Number.isFinite(b.count) ? b.count : NaN), 0);
+  if (!Number.isFinite(len)) { const deck = await fetchJSON('data/deck.json?probe=1'); len = Array.isArray(deck) ? deck.length : 0; }
+  return { ver: m ? m[1] : null, len };
 }
 function judge(p) {
   const c = p.ver ? cmpVer(p.ver, APP_VERSION) : null;
@@ -773,6 +840,25 @@ function registerSW() {
   });
   navigator.serviceWorker.register('sw.js').then((reg) => { swReg = reg; }).catch(() => { /* офлайн-режим недоступен */ });
 }
+/* Оболочка приложения берётся из кэша воркера, поэтому перед перезапуском ставим новый воркер (он скачивает файлы
+ * новой версии) и ждём его активации; иначе после перезапуска снова открылась бы старая версия. */
+async function reloadApp() {
+  toast('Загружаю обновление…', 20000);
+  try {
+    if (swReg) {
+      await swReg.update();
+      const w = swReg.installing || swReg.waiting;
+      if (w) {
+        await new Promise((resolve) => {
+          const done = () => { if (w.state === 'activated' || w.state === 'redundant') resolve(); };
+          w.addEventListener('statechange', done); done();
+          setTimeout(resolve, 20000);
+        });
+      }
+    }
+  } catch (e) { /* нет сети: перезапускаемся с тем, что есть */ }
+  location.reload();
+}
 let lastSoft = Date.now();
 async function softCheck() {
   if (Date.now() - lastSoft < 30 * 60000) return;
@@ -785,7 +871,7 @@ async function checkUpdate() {
   try { if (swReg) await swReg.update(); } catch (e) { /* нет сети */ }
   const r = await runCheck('manual');
   if (r.res === 'error') toast('Нет связи с сервером. Приложение работает офлайн.');
-  else if (r.res === 'newer') { toast('Найдена версия ' + (r.p.ver || '') + ', перезапуск…'); setTimeout(() => location.reload(), 900); }
+  else if (r.res === 'newer') { toast('Найдена версия ' + (r.p.ver || '') + ', перезапуск…'); setTimeout(reloadApp, 900); }
   else if (r.res === 'older') toast('Сервер пока отдаёт более старую версию (' + r.p.ver + '). Подождите несколько минут и повторите.', 6000);
   else toast('Установлена последняя версия (' + APP_VERSION + ')');
 }
@@ -793,6 +879,7 @@ async function checkUpdate() {
 /* ====================== маршрутизация ====================== */
 function renderView(keepQueue) {
   const v = $('#view');
+  v.classList.remove('quiet');
   if (U.tab === 'learn') { if (!keepQueue && U.dirtyQueue) buildQueue(); renderLearn(); }
   else if (U.tab === 'quiz') v.innerHTML = quizHTML();
   else if (U.tab === 'list') v.innerHTML = listHTML();
@@ -834,7 +921,7 @@ const ACT = {
   export: () => exportDialog(),
   import: () => importDialog(),
   snooze: () => { U.snoozeBackup = Date.now() + 3 * DAY; renderBanners(); },
-  reload: () => location.reload(),
+  reload: () => reloadApp(),
   dismissnew: () => { U.deckNew = 0; renderBanners(); },
   hideinstall: () => { store.setMeta({ hideInstall: true }); renderBanners(); },
   checkupdate: () => checkUpdate(),
@@ -844,7 +931,7 @@ const ACT = {
   syncnow: async () => {
     toast('Синхронизирую…', 6000);
     const r = await sync.syncNow('manual');
-    if (r.ok) { afterSync(); toast(r.stale ? 'Прогресс был сброшен на другом устройстве, здесь тоже' : 'Готово: ' + (r.changed ? 'получено изменений: ' + r.changed : 'всё актуально')); }
+    if (r.ok) { toast(r.stale ? 'Прогресс был сброшен на другом устройстве, здесь тоже' : 'Готово: ' + (r.changed ? 'получено изменений: ' + r.changed : 'всё актуально')); }
     else toast(r.error, 6000);
   },
   syncoff: async () => { if (await confirmDialog('Отключить это устройство?', 'Прогресс на этом устройстве останется. Данные на сервере тоже останутся: подключиться снова можно по коду.', 'Отключить')) { sync.disconnect(); afterSync(); toast('Устройство отключено'); } },
@@ -874,7 +961,7 @@ document.addEventListener('change', (e) => {
 });
 document.addEventListener('input', (e) => {
   const el = e.target;
-  if (el.id === 'q') { U.list.q = el.value; $('#lres').innerHTML = listRows(); }
+  if (el.id === 'q') { U.list.q = el.value; clearTimeout(qTimer); qTimer = setTimeout(filterList, 120); }
   else if (el.dataset && el.dataset.fmt) {
     const def = SCHEMA.find((d) => d.key === el.dataset.set), o = $('#' + el.id + '-o');
     if (def && o) o.textContent = def.fmt ? def.fmt(parseFloat(el.value)) : el.value;
@@ -916,7 +1003,7 @@ async function boot() {
   refreshChrome(); renderView(true);
   registerSW();
   sync.onStatus(renderSyncBox);
-  store.onChange((w) => { if (w === 'remote') afterSync(); });
+  store.onChange((w, info) => { if (w === 'remote') afterSync(info || null); });
   sync.init();
   store.requestPersist().then((r) => store.setMeta({ persist: r }));
 }

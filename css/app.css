@@ -222,7 +222,7 @@ details.grp>summary span{font-size:.8rem;color:var(--muted);padding-right:1.5rem
 .dlg p{margin:.4rem 0;color:var(--muted);font-size:.9rem}
 .dlg .btnrow{padding:.9rem 0 0;border:0;justify-content:flex-end}
 .dlg label.chk{display:flex;gap:.5rem;align-items:center;font-size:.9rem;margin:.5rem 0}
-.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(var(--tab-h) + env(safe-area-inset-bottom) + .75rem);background:var(--ink);color:var(--bg);padding:.6rem 1rem;border-radius:.75rem;font-size:.9rem;z-index:40;max-width:90vw;text-align:center;box-shadow:0 6px 20px rgba(0,0,0,.3)}
+.toast{position:fixed;left:0;right:0;margin:0 auto;width:fit-content;bottom:calc(var(--tab-h) + env(safe-area-inset-bottom) + .75rem);background:var(--ink);color:var(--bg);padding:.6rem 1rem;border-radius:.75rem;font-size:.9rem;z-index:40;max-width:90vw;text-align:center;box-shadow:0 6px 20px rgba(0,0,0,.3)}
 
 @media (max-width:420px){.actions{gap:.35rem;padding:0 .75rem .75rem}.btn{padding:.55rem .25rem;font-size:.85rem}.answer{padding:0 .9rem 1rem}.prompt{padding:1.3rem .9rem 1.1rem}}
 @media (prefers-reduced-motion:no-preference){:root:not([data-motion="off"]) .answer{animation:fade .18s ease-out}@keyframes fade{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}}
