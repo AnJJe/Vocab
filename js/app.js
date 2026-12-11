@@ -809,7 +809,7 @@ function setTab(t) {
 
 /* ====================== события ====================== */
 const ACT = {
-  tab: (a) => setTab(a),
+  tab: (a) => { if (a !== U.tab) setTab(a); },   // повторное нажатие на открытый раздел ничего не делает
   dir: (a) => { setSetting('direction', a); if (U.tab === 'learn') { next(); renderView(true); } else renderView(); },
   reveal: () => reveal(),
   submit: () => submitTyped(),

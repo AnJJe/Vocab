@@ -92,17 +92,14 @@ function cardFx(cardSel) {
 }
 
 /* ---------- плавное раскрытие: блоки <details> и строки списка ----------
- * Анимируется только высота (и прозрачность содержимого), без размытия и теней; без движения (настройка или система) всё раскрывается сразу. */
-const EASE = 'cubic-bezier(.32,.72,0,1)';
-const runs = new WeakMap();   // details -> { a, kids, closing }
+ * Анимируется только высота (у строк списка ещё прозрачность). Мягкая кривая без резкого старта; время зависит от пути.
+ * Блок выше экрана анимируется только в пределах видимой части: всё, что ниже нижнего края экрана, меняется сразу и незаметно,
+ * иначе высокий блок (около 2000 px) «пролетал» бы за пару кадров, а потом полсекунды дотягивался на 1-2 px за кадр.
+ * Без движения (настройка или система) всё раскрывается сразу. */
+const EASE = 'cubic-bezier(.25,.1,.25,1)';
+const dur = (px) => Math.round(Math.min(440, Math.max(240, 220 + px * 0.32)));
+const runs = new WeakMap();   // details -> { a, closing }
 
-function heightWith(d, open) {   // высота блока в открытом/закрытом виде, не показывая это на экране
-  const was = d.open;
-  d.open = open;
-  const h = d.getBoundingClientRect().height;
-  d.open = was;
-  return h;
-}
 function onSummaryClick(e) {
   if (!on || !motionOK()) return;
   const sm = e.target.closest && e.target.closest('summary');
@@ -110,18 +107,24 @@ function onSummaryClick(e) {
   if (!d || d.tagName !== 'DETAILS' || d.firstElementChild !== sm || !d.closest('#view')) return;
   e.preventDefault();                      // open переключаем сами, когда анимация готова
   const prev = runs.get(d);
-  const from = d.getBoundingClientRect().height;
-  if (prev) { prev.a.cancel(); prev.kids.forEach((k) => k.cancel()); }
+  const rect = d.getBoundingClientRect();
+  const from = rect.height;
+  if (prev) prev.a.cancel();
   const opening = prev ? prev.closing : !d.open;
   d.style.overflow = 'hidden';
   if (opening) d.open = true;
   d.classList.toggle('ui2-closing', !opening);   // чтобы стрелка поворачивалась сразу, а не в конце
-  const to = opening ? d.getBoundingClientRect().height : heightWith(d, false);
-  const a = d.animate([{ height: from + 'px' }, { height: to + 'px' }], { duration: opening ? 340 : 260, easing: EASE, fill: 'forwards' });
-  const kids = [...d.children].filter((c) => c !== sm).map((c) =>
-    c.animate(opening ? [{ opacity: 0 }, { opacity: 1 }] : [{ opacity: 1 }, { opacity: 0 }],
-      { duration: opening ? 280 : 160, delay: opening ? 60 : 0, easing: 'ease-out', fill: 'both' }));
-  const st = { a, kids, closing: !opening };
+  // высота закрытого блока = высота заголовка (так не нужно открывать и закрывать блок только ради замера)
+  const to = opening ? d.getBoundingClientRect().height : sm.getBoundingClientRect().height + (d.offsetHeight - d.clientHeight);
+  const reach = Math.max(window.innerHeight - rect.top, 0) + 24;   // сколько блока вообще видно на экране
+  let h0 = from, h1 = to;
+  if (opening) h1 = Math.min(to, Math.max(reach, from + 120));
+  else {
+    const slack = Math.max(document.documentElement.scrollHeight - window.scrollY - window.innerHeight, 0);   // чтобы страница не «прыгала» у нижнего края
+    h0 = Math.max(Math.min(from, Math.max(reach, to + 120)), from - slack, to);
+  }
+  const a = d.animate([{ height: h0 + 'px' }, { height: h1 + 'px' }], { duration: dur(Math.abs(h1 - h0)), easing: EASE, fill: 'forwards' });
+  const st = { a, closing: !opening };
   runs.set(d, st);
   a.onfinish = () => {
     if (runs.get(d) !== st) return;
@@ -129,7 +132,7 @@ function onSummaryClick(e) {
     if (!opening) d.open = false;
     d.classList.remove('ui2-closing');
     d.style.overflow = '';
-    a.cancel(); kids.forEach((k) => k.cancel());
+    a.cancel();
   };
 }
 
@@ -154,7 +157,7 @@ function onRowClick(e) {
     b._closing = true;
     b.setAttribute('aria-expanded', 'false');               // стрелка поворачивается сразу
     det.style.overflow = 'hidden';
-    const a = det.animate(boxFrames(det, false), { duration: 240, easing: EASE, fill: 'forwards' });
+    const a = det.animate(boxFrames(det, false), { duration: dur(det.getBoundingClientRect().height * 0.8), easing: EASE, fill: 'forwards' });
     a.onfinish = () => { rowBypass = true; try { b.click(); } finally { rowBypass = false; } };
   } else {
     rowOpenId = b.dataset.arg;
@@ -170,7 +173,7 @@ function playRowOpen() {
   if (!det) return;
   b.classList.add('ui2-opening');                           // стрелка: поворот (см. css)
   det.style.overflow = 'hidden';
-  const a = det.animate(boxFrames(det, true), { duration: 320, easing: EASE });
+  const a = det.animate(boxFrames(det, true), { duration: dur(det.getBoundingClientRect().height), easing: EASE });
   a.onfinish = a.oncancel = () => { det.style.overflow = ''; };
 }
 
